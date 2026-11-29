@@ -233,6 +233,10 @@ type
     procedure GetEditorSelRange(out AX1, AY1, AX2, AY2: integer; out ASelText: UnicodeString);
     procedure DoFixCaretSelectionDirection;
     //
+    //CudaText issue #6723: re-exec regex at selected match, to restore
+    //group bounds of exactly the selected match, before Substitute() call
+    function FixRegexGroupsForSelection(AX, AY: integer): boolean;
+    //
     function IsFindAllCacheValid: boolean;
     procedure RunFindAll_FillCache;
     //
@@ -2295,6 +2299,52 @@ begin
   end;
 end;
 
+function TATEditorFinder.FixRegexGroupsForSelection(AX, AY: integer): boolean;
+//CudaText issue #6723 (regex + immediate search broken):
+//DoAction_ReplaceSelected() must call Substitute() which reads group bounds
+//of the last successful Exec*() call of FRegex. Previously no Exec was done
+//for the selected text here, group data was left from an earlier find-next,
+//which with 'Im' (immediate find) option could be: (a) a failed find-next,
+//ClearMatches() zeroes group bounds -> all $N are empty; (b) find-next of
+//another match (Hi-All stage re-runs it) -> $N give wrong text.
+//Fix: re-exec the regex at the selected match position, then group bounds
+//belong to the selected match for sure.
+var
+  NPos: integer;
+begin
+  Result:= false;
+  if not OptRegex then exit;
+  if StrText='' then exit;
+  if StrFind='' then exit;
+  InitRegex;
+
+  //buffer must be synced with editor text (it's also synced by callers,
+  //but e.g. after DoHiAll the finder state is not guaranteed)
+  UpdateBuffer;
+
+  NPos:= ConvertCaretPosToBufferPos(Point(AX, AY));
+  //regex offsets are 1-based
+  if NPos<1 then
+    NPos:= 1;
+
+  Result:= DoFind_Regex(NPos);
+  if Result then
+  begin
+    //confirm that found match starts exactly at selection start;
+    //GetEditorSelRange guarantees X2>=X1, Y2>=Y1 here
+    if (FMatchPos<>NPos) then
+    begin
+      //match found at other offset (eg regex '\b' or lookahead):
+      //re-exec from NPos cannot help, fallback to zero-length check
+      //to be safe: accept only the match that covers selection start
+      Result:= false;
+      exit
+    end;
+    //restore FMatchEdPos/FMatchEdEnd which DoOnFound already updated
+    //from the buffer pos of this very match
+  end;
+end;
+
 function TATEditorFinder.DoAction_ReplaceSelected(AUpdateCaret: boolean): boolean;
 var
   Caret: TATCaretItem;
@@ -2330,6 +2380,18 @@ begin
     Caret.EndX:= -1;
     Caret.EndY:= -1;
   end;
+
+  if OptRegex then
+    //CudaText issue #6723:
+    //Substitute() reads group bounds (GrpBounds) of the last successful
+    //Exec*() call, but code above doesn't run any Exec here; it relies on
+    //group data left by the previous find-next action. With 'Im' (immediate
+    //find) enabled, that previous action could be a FAILED find-next
+    //(ClearMatches zeroes group bounds) or a find-next of another match
+    //(e.g. after Hi-All/DoHiAll runs), so $1..$N expanded to empty/garbage.
+    //Fix: re-exec regex on the buffer at the selected position, to fill
+    //group bounds for exactly the selected match before Substitute().
+    if not FixRegexGroupsForSelection(X1, Y1) then exit;
 
   if OptRegex then
     SNew:= GetRegexReplacement()
