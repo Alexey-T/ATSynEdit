@@ -89,7 +89,7 @@ begin
 
   for i:= 0 to 1000 do
   begin
-    pnt0.y:= random(buf.Count);
+    pnt0.y:= random(buf.Count-1);
     pnt0.x:= random(buf.LineLength(pnt0.y));
     pos:= buf.CaretToStr(pnt0);
     pnt1:= buf.StrToCaret(pos);
