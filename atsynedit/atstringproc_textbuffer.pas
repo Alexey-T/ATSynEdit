@@ -104,7 +104,7 @@ end;
 procedure TATStringBuffer.Setup(const AText: UnicodeString;
   const ALineLens: array of integer);
 var
-  Pos, NLen, i: integer;
+  Pos, i: integer;
 begin
   FText:= AText;
   Valid:= false;
@@ -114,8 +114,7 @@ begin
   FList[0]:= 0;
   for i:= 0 to Length(ALineLens)-1 do
   begin
-    NLen:= ALineLens[i];
-    Inc(Pos, NLen);
+    Inc(Pos, ALineLens[i]);
     Inc(Pos, LenEOL);
     FList[i+1]:= Pos;
   end;

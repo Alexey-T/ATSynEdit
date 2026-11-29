@@ -40,8 +40,8 @@ var
 begin
   s:= TStringList.Create;
   try
-    for i:= 0 to 20 do
-      s.Add(StringOfChar('t', Random(40)));
+    for i:= 0 to 6 do
+      s.Add(StringOfChar('t', Random(6)));
     Result:= s.Text;
   finally
     s.Free;
