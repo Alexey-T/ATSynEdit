@@ -87,9 +87,9 @@ begin
 
   DoLog('  lines: '+IntToStr(buf.Count));
 
-  for i:= 0 to 1000 do
+  for i:= 0 to 3000 do
   begin
-    pnt0.y:= random(buf.Count-1);
+    pnt0.y:= random(buf.Count);
     pnt0.x:= random(buf.LineLength(pnt0.y)+1);
     pos:= buf.CaretToStr(pnt0);
     pnt1:= buf.StrToCaret(pos);

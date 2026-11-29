@@ -238,15 +238,19 @@ begin
 end;
 
 function TATStringBuffer.CaretToStr(const APnt: TPoint): integer;
+var
+  NCount: integer;
 begin
   //if (APnt.Y<0) then Exit;
   //if (APnt.X<0) then Exit;
-  if (APnt.Y>=Count) then Exit(-1);
-
-  Result:= Min(
-    FList[APnt.Y]+APnt.X,
-    FList[APnt.Y+1]-LenEOL
-    );
+  NCount:= Length(FList);
+  if APnt.Y<NCount-1 then
+    Result:= Min(FList[APnt.Y]+APnt.X, FList[APnt.Y+1]-LenEOL)
+  else
+  if APnt.Y=NCount-1 then
+    Result:= Min(FList[APnt.Y]+APnt.X, FList[NCount-1])
+  else
+    Result:= -1;
 end;
 
 function TATStringBuffer.StrToCaret(APos: integer): TPoint;
