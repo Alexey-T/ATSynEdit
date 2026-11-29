@@ -1753,7 +1753,7 @@ begin
   if OptBack then
     Result:= Length(StrText)
   else
-    Result:= 0;
+    Result:= 1;
 end;
 
 procedure TATEditorFinder.DoFixCaretSelectionDirection;
@@ -2388,8 +2388,6 @@ begin
 end;
 
 function TATTextFinder.FindMatch_Regex(AStartPos: integer): boolean;
-var
-  NPos: integer;
 begin
   Result:= false;
   if StrText='' then Exit;
@@ -2397,8 +2395,14 @@ begin
 
   if OptRegex then
   begin
-    NPos:= Max(0, AStartPos);
-    Result:= DoFind_Regex(NPos);
+    if not (OptBack and OptRegex) then
+    begin
+      //Assert(AStartPos>0, 'FindMatch_Regex: bad AStartPos=0');
+      if AStartPos<1 then
+        AStartPos:= 1;
+    end;
+
+    Result:= DoFind_Regex(AStartPos);
     if Result then
       DoOnFound(true);
   end
