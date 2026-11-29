@@ -236,19 +236,19 @@ function TATStringBuffer.CaretToStr(const APnt: TPoint): integer;
 var
   Len, x: integer;
 begin
-  Result:= -1;
+  //if (APnt.Y<0) then Exit;
+  //if (APnt.X<0) then Exit;
+  if (APnt.Y>=Count) then Exit(-1);
   x:= APnt.X;
-  if (APnt.Y<0) then Exit;
-  if (APnt.X<0) then Exit;
-  if (APnt.Y>=Count) then Exit;
 
-  //handle caret pos after eol
+  //handle caret pos after line-end
   if x>0 then
   begin
-    Len:= LineLength(APnt.Y);
+    Len:= FList[APnt.Y+1]-FList[APnt.Y]-LenEOL;
     if x>Len then
       x:= Len;
   end;
+
   Result:= FList[APnt.Y]+x;
 end;
 
