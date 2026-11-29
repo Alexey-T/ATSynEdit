@@ -65,12 +65,17 @@ var
 
 implementation
 
+uses
+  Math;
+
 { TATStringBuffer }
 
 procedure TATStringBuffer.SetCount(AValue: integer);
 begin
+  {
   if AValue<0 then
     raise Exception.Create('StringBuffer Count<0');
+    }
 
   if Length(FList)<>AValue then
     SetLength(FList, AValue);
@@ -233,22 +238,15 @@ begin
 end;
 
 function TATStringBuffer.CaretToStr(const APnt: TPoint): integer;
-var
-  NMax: integer;
 begin
   //if (APnt.Y<0) then Exit;
   //if (APnt.X<0) then Exit;
   if (APnt.Y>=Count) then Exit(-1);
 
-  Result:= FList[APnt.Y]+APnt.X;
-
-  //handle caret pos after line-end
-  if APnt.X>0 then
-  begin
-    NMax:= FList[APnt.Y+1];
-    if Result>NMax then
-      Result:= NMax;
-  end;
+  Result:= Min(
+    FList[APnt.Y]+APnt.X,
+    FList[APnt.Y+1]-LenEOL
+    );
 end;
 
 function TATStringBuffer.StrToCaret(APos: integer): TPoint;
