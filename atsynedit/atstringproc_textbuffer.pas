@@ -138,40 +138,24 @@ end;
 
 procedure TATStringBuffer.ChangeLine(ALine: integer; const SNewLine: UnicodeString);
 var
-  NPos, NLenOld, NLenNew, NDlt, NLenTail, i: integer;
+  NPos, NLenOld, NDlt, i: integer;
 begin
   //line indexes are 0..Count-2 (Count is the count of offset entries)
   if (ALine<0) or (ALine+1>=Length(FList)) then Exit;
 
   NPos:= FList[ALine];
   NLenOld:= FList[ALine+1]-FList[ALine]-LenEOL;
-  NLenNew:= Length(SNewLine);
-  NDlt:= NLenNew-NLenOld;
+  NDlt:= Length(SNewLine)-NLenOld;
 
-  //all edits below mutate FText in place: it must not be shared (COW)
-  //UniqueString(FText);
+  //patch the line's text in place: SDeleteAndInsert (ATStringProc) moves
+  //the tail once, in both grow and shrink cases, no hand-rolled size
+  //math here; like the previous inline code it mutates FText in place,
+  //so FText must not be shared (COW)
+  SDeleteAndInsert(FText, NPos+1, NLenOld, SNewLine);
 
   if NDlt<>0 then
-  begin
-    NLenTail:= Length(FText)-NPos-NLenOld;
-    if NDlt>0 then
-    begin
-      SetLength(FText, Length(FText)+NDlt);
-      if NLenTail>0 then
-        Move(FText[NPos+NLenOld+1], FText[NPos+NLenOld+1+NDlt], NLenTail*SizeOf(WideChar));
-    end
-    else
-    begin
-      if NLenTail>0 then
-        Move(FText[NPos+NLenOld+1], FText[NPos+NLenNew+1], NLenTail*SizeOf(WideChar));
-      SetLength(FText, Length(FText)+NDlt);
-    end;
     for i:= ALine+1 to High(FList) do
       Inc(FList[i], NDlt);
-  end;
-
-  if NLenNew>0 then
-    Move(PWideChar(Pointer(SNewLine))^, FText[NPos+1], NLenNew*SizeOf(WideChar));
   Inc(Version);
 end;
 
