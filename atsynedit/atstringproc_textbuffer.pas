@@ -246,10 +246,7 @@ begin
   if APnt.Y<NCount-1 then
     Result:= Min(FList[APnt.Y]+APnt.X, FList[APnt.Y+1]-LenEOL)
   else
-  if APnt.Y=NCount-1 then
-    Result:= FList[APnt.Y]
-  else
-    Result:= -1;
+    Result:= FList[APnt.Y];
 end;
 
 function TATStringBuffer.StrToCaret(APos: integer): TPoint;
