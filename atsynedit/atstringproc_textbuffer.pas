@@ -144,7 +144,7 @@ begin
   if (ALine<0) or (ALine+1>=Length(FList)) then Exit;
 
   NPos:= FList[ALine];
-  NLenOld:= FList[ALine+1]-FList[ALine]-LenEOL;
+  NLenOld:= LineLength(ALine);
   NDlt:= Length(SNewLine)-NLenOld;
 
   //patch the line's text in place: SDeleteAndInsert (ATStringProc) moves
