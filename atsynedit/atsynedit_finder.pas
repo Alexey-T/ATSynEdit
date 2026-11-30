@@ -2301,14 +2301,16 @@ end;
 
 function TATEditorFinder.FixRegexGroupsForSelection(AX, AY: integer): boolean;
 //CudaText issue #6723 (regex + immediate search broken):
-//DoAction_ReplaceSelected() must call Substitute() which reads group bounds
-//of the last successful Exec*() call of FRegex. Previously no Exec was done
-//for the selected text here, group data was left from an earlier find-next,
-//which with 'Im' (immediate find) option could be: (a) a failed find-next,
-//ClearMatches() zeroes group bounds -> all $N are empty; (b) find-next of
-//another match (Hi-All stage re-runs it) -> $N give wrong text.
-//Fix: re-exec the regex at the selected match position, then group bounds
-//belong to the selected match for sure.
+//DoAction_ReplaceSelected() calls Substitute() which reads group bounds
+//of the last successful Exec*() call of FRegex. No Exec is done for the
+//selected text there, so group data is left from an earlier find-next;
+//with 'Im' (immediate find) on, that action could be a failed find-next
+//(ClearMatches zeroes group bounds, all $N are empty) or find-next of
+//another match, so $1..$N expanded to empty/garbage text.
+//Fix: exec the regex EXACTLY at the selected match position, using
+//ExecPos() with ATryOnce=True (TRegExpr.MatchAtOnePos fast-path), which
+//tests the match at one position only and does not scan the document
+//('Replace' button must be fast on huge files too).
 var
   NPos: integer;
 begin
@@ -2327,22 +2329,26 @@ begin
   if NPos<1 then
     NPos:= 1;
 
-  Result:= DoFind_Regex(NPos);
+  try
+    //ATryOnce=True: match only at NPos, like anchor \G;
+    //on success GrpBounds are filled for exactly this match,
+    //on failure ClearMatches keeps them zeroed (safe)
+    Result:= FRegex.ExecPos(NPos, true, false);
+  except
+    on E: Exception do
+      Result:= false;
+  end;
+
   if Result then
   begin
-    //confirm that found match starts exactly at selection start;
-    //GetEditorSelRange guarantees X2>=X1, Y2>=Y1 here
-    if (FMatchPos<>NPos) then
-    begin
-      //match found at other offset (eg regex '\b' or lookahead):
-      //re-exec from NPos cannot help, fallback to zero-length check
-      //to be safe: accept only the match that covers selection start
-      Result:= false;
-      exit
-    end;
-    //restore FMatchEdPos/FMatchEdEnd which DoOnFound already updated
-    //from the buffer pos of this very match
-  end;
+    //group bounds now belong to the match at selection start;
+    //sync FMatchPos/FMatchLen/FMatchEdPos/FMatchEdEnd with it
+    FMatchPos:= FRegex.MatchPos[0];
+    FMatchLen:= FRegex.MatchLen[0];
+    DoOnFound(false);
+  end
+  else
+    ClearMatchPos;
 end;
 
 function TATEditorFinder.DoAction_ReplaceSelected(AUpdateCaret: boolean): boolean;
@@ -2389,8 +2395,9 @@ begin
     //find) enabled, that previous action could be a FAILED find-next
     //(ClearMatches zeroes group bounds) or a find-next of another match
     //(e.g. after Hi-All/DoHiAll runs), so $1..$N expanded to empty/garbage.
-    //Fix: re-exec regex on the buffer at the selected position, to fill
-    //group bounds for exactly the selected match before Substitute().
+    //Fix: exec the regex exactly at the selected match position (ExecPos
+    //with ATryOnce=True, no document scan), to fill group bounds for
+    //exactly the selected match before Substitute().
     if not FixRegexGroupsForSelection(X1, Y1) then exit;
 
   if OptRegex then
