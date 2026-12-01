@@ -1,3 +1,8 @@
+2026.12.02
++ add: abstract class TATEditorScrollbarBase (unit ATSynEdit_Scrollbar), it allows to use any control as editor scrollbar, when OptScrollbarsNew=true
++ add: props ScrollbarImplVert, ScrollbarImplHorz; default objects are of class TATEditorScrollbar (it uses TATScrollbar)
+* change: props ScrollbarVert, ScrollbarHorz return nil, if custom scrollbar doesn't use TATScrollbar
+
 2026.09.18
 * change: changed signature of OnDrawBookmarkIcon
 
