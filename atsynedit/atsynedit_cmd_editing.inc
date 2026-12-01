@@ -1714,6 +1714,7 @@ begin
   end;
 
   Strings.ActionSort(AAction, NFrom, NTo);
+  UpdateWrapInfo(true, false);
   Result:= [TATCommandResult.Text];
 end;
 
@@ -1762,6 +1763,7 @@ begin
   if ModeReadOnly then exit([]);
   DoCaretSingle(0, 0);
   Strings.ActionReverseLines;
+  UpdateWrapInfo(true, false);
   Result:= [TATCommandResult.Text, TATCommandResult.CaretTop];
 end;
 
@@ -1770,6 +1772,7 @@ begin
   if ModeReadOnly then exit([]);
   DoCaretSingle(0, 0);
   Strings.ActionShuffleLines;
+  UpdateWrapInfo(true, false);
   Result:= [TATCommandResult.Text, TATCommandResult.CaretTop];
 end;
 
