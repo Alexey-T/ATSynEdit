@@ -2090,7 +2090,7 @@ begin
     Exit;
   end;
   AFromPos := Min(AFromPos, LenStr + 1);
-  ACount := Min(ACount, LenStr + 1 - AFromPos);
+  ACount := Max(0, Min(ACount, LenStr + 1 - AFromPos));
   AfterPos := AFromPos + ACount;
   // Was: AStr[1]..AStr[AFromPos]..AStr[AfterPos]..AStr[LenStr]
   // New: AStr[1]..AReplace..AStr[LenStr]
