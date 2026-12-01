@@ -21,7 +21,7 @@ uses
   ATSynEdit_CharSizeArray, ATSynEdit_LineParts, ATStringProc_Separator, 
   ATStringProc_UTF8Decode, ATSynEdit_Globals, ATSynEdit_ClipRecents, 
   ATSynEdit_CanvasProc_InvRect, ATSynEdit_CanvasProc_FillRect, 
-  LazarusPackageIntf;
+  ATSynEdit_Scrollbar, LazarusPackageIntf;
 
 implementation
 
