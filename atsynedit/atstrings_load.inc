@@ -379,7 +379,7 @@ begin
     LineAddRaw_NoUndo(AList[i], AEnds, AllowBadCharsOfLen1);
 
   ActionAddFakeLineIfNeeded;
-  Modified:= true;
+  UpdateModified;
   for i:= 0 to Count-1 do
     SetLineState(i, TATLineState.Added);
 end;
@@ -442,7 +442,7 @@ DoFinalizeLoading exactly like LoadFromStream() does.
     end;
   end;
 
-  Modified:= true;
+  UpdateModified;
   for i:= 0 to Count-1 do
     SetLineState(i, TATLineState.Added);
 end;
