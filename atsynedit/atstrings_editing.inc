@@ -985,12 +985,19 @@ begin
   if Count=0 then Exit;
   if not IsIndexValid(AFromY) then Exit;
 
-  if AToY<0 then Exit;
-  if AToY>=Count then
+  if AToY<0 then exit;
+  if (AToY<AFromY) or ((AToY=AFromY) and (AToX<AFromX)) then exit;
+
+  if not IsIndexValid(AFromY) then exit;
+  AFromX:= Min(AFromX, LinesLen[AFromY]);
+
+  if not IsIndexValid(AToY) then
   begin
     AToY:= Count-1;
     AToX:= LinesLen[AToY];
-  end;
+  end
+  else
+    AToX:= Min(AToX, LinesLen[AToY]);
 
   if (AFromX=AToX) and (AFromY=AToY) then Exit;
   if (AFromY>AToY) then Exit;
