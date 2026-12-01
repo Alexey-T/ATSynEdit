@@ -4206,6 +4206,7 @@ begin
     ActionAddFakeLineIfNeeded;
     ClearUndo;
     ClearLineStates(false);
+    UpdateModified;
 
     DoEventChange(TATLineChangeKind.DeletedAll, -1, 1);
     DoEventLog(0);
@@ -4231,6 +4232,7 @@ begin
   begin
     ActionAddFakeLineIfNeeded;
     ClearLineStates(false);
+    UpdateModified;
 
     DoEventChange(TATLineChangeKind.DeletedAll, -1, 1);
     DoEventLog(0);
@@ -4256,6 +4258,7 @@ begin
   begin
     ActionAddFakeLineIfNeeded;
     ClearLineStates(false);
+    UpdateModified;
 
     DoEventChange(TATLineChangeKind.DeletedAll, -1, 1);
     DoEventLog(0);
@@ -4290,6 +4293,7 @@ begin
   begin
     ActionAddFakeLineIfNeeded;
     ClearLineStates(false);
+    UpdateModified;
 
     DoEventChange(TATLineChangeKind.DeletedAll, -1, 1);
     DoEventLog(0);
@@ -4323,6 +4327,7 @@ begin
 
   ActionAddFakeLineIfNeeded;
   ClearLineStates(false);
+  UpdateModified;
 
   DoEventChange(TATLineChangeKind.DeletedAll, -1, 1);
   DoEventLog(0);
@@ -4352,6 +4357,7 @@ begin
 
   ActionAddFakeLineIfNeeded;
   ClearLineStates(false);
+  UpdateModified;
 
   DoEventChange(TATLineChangeKind.DeletedAll, -1, 1);
   DoEventLog(0);
@@ -4704,6 +4710,8 @@ begin
     end;
   end;
 
+  if Result then
+    UpdateModified;
   EnabledCaretsInUndo:= true;
 end;
 
@@ -4968,6 +4976,7 @@ begin
 
   EnableCachedWrapinfoUpdate:= false;
   ChangeLineStates(AFrom, ATo);
+  UpdateModified;
 
   //this clears all bookmarks, ranges, decors - it's ok
   DoEventChange(TATLineChangeKind.DeletedAll, -1, 1);

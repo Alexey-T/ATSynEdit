@@ -224,6 +224,9 @@ begin
   if bTextChanged then
     DoUnfoldLinesWithCarets;
 
+  if bTextChanged then
+    Modified:= true;
+
   if bTextChanged or bFoldChanged then
   begin
     bNeedRepaint:= true;
