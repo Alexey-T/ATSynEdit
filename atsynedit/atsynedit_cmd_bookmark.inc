@@ -251,26 +251,32 @@ begin
 end;
 
 
-procedure TATSynEdit.BookmarkGotoNext(ANext: boolean; AIndentHorz,
-  AIndentVert: integer; AOnlyShownInList: boolean);
+function TATSynEdit.BookmarkGotoNext(ANext: boolean; AIndentHorz,
+  AIndentVert: integer; AOnlyShownInList: boolean): boolean;
 var
   St: TATStrings;
-  nLine, nLineOrig, nItem: integer;
+  nLine, nLineOrig, nItem, nLinesCount: integer;
 begin
+  Result:= false;
   St:= Strings;
-  if St.Count<=1 then exit;
+  nLinesCount:= St.Count;
+  if nLinesCount<=1 then exit;
   if St.Bookmarks.Count=0 then exit;
   if Carets.Count=0 then exit;
+
   nLine:= Carets[0].PosY;
+  if not St.IsIndexValid(nLine) then exit;
   nLineOrig:= nLine;
+
   repeat
     if ANext then Inc(nLine) else Dec(nLine);
-    if nLine=nLineOrig then exit;
 
-    if nLine>=St.Count then
+    if nLine>=nLinesCount then
       nLine:= 0;
     if nLine<0 then
-      nLine:= St.Count-1;
+      nLine:= nLinesCount-1;
+
+    if nLine=nLineOrig then exit;
 
     nItem:= St.Bookmarks.Find(nLine);
     if (nItem>=0) and
@@ -284,6 +290,7 @@ begin
         true,
         TATEditorActionIfFolded.Unfold
         );
+      Result:= true;
       exit;
     end;
   until false;

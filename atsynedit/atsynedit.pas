@@ -1849,7 +1849,7 @@ type
     procedure BookmarkDeleteAll(AWithEvent: boolean=true);
     procedure BookmarkDeleteAll_2;
     procedure BookmarkInvertAll;
-    procedure BookmarkGotoNext(ANext: boolean; AIndentHorz, AIndentVert: integer; AOnlyShownInList: boolean);
+    function BookmarkGotoNext(ANext: boolean; AIndentHorz, AIndentVert: integer; AOnlyShownInList: boolean): boolean;
     procedure BookmarkCopyMarkedLines;
     procedure BookmarkDeleteMarkedLines;
     procedure BookmarkPlaceBookmarksOnCarets;
