@@ -1688,7 +1688,7 @@ begin
 
   St:= Strings;
   N:= St.Count;
-  if (N>0) and (St.LinesLen[N-1]=0) then
+  if (N>1) and (St.LinesLen[N-1]=0) then
   begin
     St.ActionDeleteFakeLineAndFinalEol;
     Result:= [TATCommandResult.Text];
