@@ -47,6 +47,23 @@ var
   NCountEol, N: SizeInt;
   SPart1, SPart2, SBegin: atString;
 begin
+  AShift:= Point(0, 0);
+  APosAfter:= Point(AFromX, AFromY);
+
+  if AToY<0 then exit;
+  if (AToY<AFromY) or ((AToY=AFromY) and (AToX<AFromX)) then exit;
+
+  if not IsIndexValid(AFromY) then exit;
+  AFromX:= Min(AFromX, LinesLen[AFromY]);
+
+  if not IsIndexValid(AToY) then
+  begin
+    AToY:= Count-1;
+    AToX:= LinesLen[AToY];
+  end
+  else
+    AToX:= Min(AToX, LinesLen[AToY]);
+
   NCountEol:= SFindCharCount(AText, #10);
   bOneLine:= (AFromY=AToY) and (NCountEol=0);
   bOneEol:= (AFromY=AToY) and (NCountEol=1);
