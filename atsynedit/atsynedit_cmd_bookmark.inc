@@ -197,7 +197,7 @@ var
   St: TATStrings;
   Data: TATBookmarkData;
   L: TFPList;
-  i: integer;
+  NLine, i: integer;
 begin
   St:= Strings;
 
@@ -209,7 +209,11 @@ begin
   L:= TFPList.Create;
   try
     for i:= 0 to St.Bookmarks.Count-1 do
-      L.Add(pointer(PtrInt(St.Bookmarks.ItemPtr[i]^.Data.LineNum)));
+    begin
+      NLine:= St.Bookmarks.ItemPtr[i]^.Data.LineNum;
+      if St.IsIndexValid(NLine) then
+        L.Add(pointer(PtrInt(NLine)));
+    end;
 
     St.Bookmarks.Clear;
 
@@ -331,7 +335,8 @@ begin
   for i:= NCount-1 downto 0 do
   begin
     NLine:= St.Bookmarks[i]^.Data.LineNum;
-    St.LineDelete(NLine);
+    if St.IsIndexValid(NLine) then
+      St.LineDelete(NLine);
   end;
 
   DoCaretsFixIncorrectPos(false);
