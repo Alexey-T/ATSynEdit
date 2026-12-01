@@ -359,11 +359,17 @@ begin
     Y2:= EndY;
   end;
 
+  if not St.IsIndexValid(Y1) then
+    Y1:= 0;
+  if (Y2>=0) and not St.IsIndexValid(Y2) then
+    Y2:= -1;
+
   Carets.Clear;
   for i:= 0 to St.Bookmarks.Count-1 do
   begin
     NLine:= St.Bookmarks[i]^.Data.LineNum;
-    Carets.Add(0, NLine, -1, -1, false{AWithEvent});
+    if St.IsIndexValid(NLine) then
+      Carets.Add(0, NLine, -1, -1, false{AWithEvent});
   end;
 
   if Carets.Count=0 then
