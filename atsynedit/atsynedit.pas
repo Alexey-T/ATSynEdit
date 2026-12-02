@@ -1026,6 +1026,7 @@ type
     FOptStapleEdge1: TATEditorStapleEdge;
     FOptStapleEdge2: TATEditorStapleEdge;
     FOptStapleIndentConsidersEnd: boolean;
+    FOptStapleBreakAtGaps: boolean;
     FOptCaretsPrimitiveColumnSelection: boolean;
     FOptCaretsAddedToColumnSelection: boolean;
     FOptCaretPreferLeftSide: boolean;
@@ -1462,7 +1463,7 @@ type
     procedure DoPaintGutterBandBG(C: TCanvas; AColor: TColor; AX1, AY1, AX2,
       AY2: integer; AEntireHeight: boolean);
     procedure DoPaintLockedWarning(C: TCanvas);
-    procedure DoPaintStaple(C: TCanvas; const R: TRect; AColor: TColor);
+    procedure DoPaintStaple(C: TCanvas; const R: TRect; AColor: TColor; AWithEdge1, AWithEdge2: boolean);
     procedure DoPaintStaples(C: TCanvas;
       const ARect: TRect;
       const ACharSize: TATEditorCharSize;
@@ -2186,6 +2187,7 @@ type
     property OptStapleEdge1: TATEditorStapleEdge read FOptStapleEdge1 write FOptStapleEdge1 default TATEditorStapleEdge.Angle;
     property OptStapleEdge2: TATEditorStapleEdge read FOptStapleEdge2 write FOptStapleEdge2 default TATEditorStapleEdge.Angle;
     property OptStapleIndentConsidersEnd: boolean read FOptStapleIndentConsidersEnd write FOptStapleIndentConsidersEnd default false;
+    property OptStapleBreakAtGaps: boolean read FOptStapleBreakAtGaps write FOptStapleBreakAtGaps default false;
     property OptShowFullWidthForSelection: boolean read FOptShowFullSel write FOptShowFullSel default false;
     property OptShowFullWidthForSyntaxHilite: boolean read FOptShowFullHilite write FOptShowFullHilite default true;
     property OptShowCurLine: boolean read FOptShowCurLine write FOptShowCurLine default false;
@@ -5864,6 +5866,7 @@ begin
   FOptStapleEdge1:= TATEditorStapleEdge.Angle;
   FOptStapleEdge2:= TATEditorStapleEdge.Angle;
   FOptStapleIndentConsidersEnd:= false;
+  FOptStapleBreakAtGaps:= false;
 
   FOptTextDuplicationMovesCaretDown:= true;
   FOptTextCenteringCharWidth:= 0;
@@ -10534,14 +10537,14 @@ end;
 {$endif}
 {$endif}
 
-procedure TATSynEdit.DoPaintStaple(C: TCanvas; const R: TRect; AColor: TColor);
+procedure TATSynEdit.DoPaintStaple(C: TCanvas; const R: TRect; AColor: TColor; AWithEdge1, AWithEdge2: boolean);
 begin
-  if FOptStapleEdge1=TATEditorStapleEdge.Angle then
+  if AWithEdge1 and (FOptStapleEdge1=TATEditorStapleEdge.Angle) then
     CanvasLineEx(C, AColor, FOptStapleStyle, R.Left, R.Top, R.Right, R.Top, false);
 
   CanvasLineEx(C, AColor, FOptStapleStyle, R.Left, R.Top, R.Left, R.Bottom, false);
 
-  if FOptStapleEdge2=TATEditorStapleEdge.Angle then
+  if AWithEdge2 and (FOptStapleEdge2=TATEditorStapleEdge.Angle) then
     CanvasLineEx(C, AColor, FOptStapleStyle, R.Left, R.Bottom, R.Right, R.Bottom, true);
 end;
 
@@ -10561,6 +10564,54 @@ var
   NColor, NColorNormal, NColorActive: TColor;
   bIndentBasedFolding: boolean;
   i: integer;
+  //
+  //paints the staple in parts, which skip the gaps under the lines inside the range;
+  //the gap(s) under the last line of range are below the staple
+  procedure PaintStapleBrokenAtGaps(ALineFrom, ALineTo: integer);
+  var
+    AllGaps: TATGaps;
+    RectPart: TRect;
+    PntGap: TATPoint;
+    NLine, NGapSize, NGapTop, NPartTop, iSorted: integer;
+    bEdge1: boolean;
+  begin
+    AllGaps:= Gaps;
+    AllGaps.EnsureSortedIndex;
+    RectPart:= RectStaple;
+    NPartTop:= RectStaple.Top;
+    bEdge1:= true;
+
+    for iSorted:= AllGaps.SortedLowerBound(ALineFrom) to AllGaps.SortedUpperBound(ALineTo)-1 do
+    begin
+      NLine:= AllGaps.SortedLineIndex(iSorted);
+      if not St.IsIndexValid(NLine) then Continue;
+      NGapSize:= GapsSizeForLine(NLine); //0 for hidden line
+      if NGapSize<=0 then Continue;
+
+      //gaps are below the last wrapped part of line
+      PntGap:= CaretPosToClientPos(Point(St.LinesLen[NLine], NLine));
+      NGapTop:= PntGap.Y+ACharSize.Y;
+      if NGapTop+NGapSize<=NPartTop then Continue;
+      if NGapTop>RectStaple.Bottom then Break;
+
+      if NGapTop-1>NPartTop then
+      begin
+        RectPart.Top:= NPartTop;
+        RectPart.Bottom:= NGapTop-1;
+        DoPaintStaple(C, RectPart, NColor, bEdge1, false);
+        bEdge1:= false;
+      end;
+      NPartTop:= NGapTop+NGapSize;
+    end;
+
+    if NPartTop<RectStaple.Bottom then
+    begin
+      RectPart.Top:= NPartTop;
+      RectPart.Bottom:= RectStaple.Bottom;
+      DoPaintStaple(C, RectPart, NColor, bEdge1, true);
+    end;
+  end;
+  //
 begin
   if FOptStapleStyle=TATLineStyle.None then Exit;
   if not FFold.HasStaples then Exit;
@@ -10647,7 +10698,12 @@ begin
       if Assigned(FOnCalcStaple) then
         FOnCalcStaple(Self, Range^.Y, NIndent, NColor);
 
-      DoPaintStaple(C, RectStaple, NColor);
+      if FOptStapleBreakAtGaps and (Gaps.Count>0) then
+        PaintStapleBrokenAtGaps(
+          Max(Range^.Y, nLineFrom),
+          Min(Range^.Y2-1, nLineTo))
+      else
+        DoPaintStaple(C, RectStaple, NColor, true, true);
     end;
   end;
 end;

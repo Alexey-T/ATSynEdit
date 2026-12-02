@@ -4,6 +4,7 @@
 * change: props ScrollbarVert, ScrollbarHorz return nil, if custom scrollbar doesn't use TATScrollbar
 + add: event OnCalcLineNumber, it allows to change text and color of line numbers on gutter
 + add: prop OptGutterLineHeightAtGaps (default false); if on, then for a line with gap(s) under it, these gutter parts are painted only in the height of line and not over the gap(s): caret background of line number, gutter decor, bookmark icon, line state
++ add: prop OptStapleBreakAtGaps (default false); if on, then block staple is not painted over the gaps under the lines inside its block
 
 2026.09.18
 * change: changed signature of OnDrawBookmarkIcon
