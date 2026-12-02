@@ -202,6 +202,10 @@
         <Filename Value="atsynedit_canvasproc_fillrect.pas"/>
         <UnitName Value="ATSynEdit_CanvasProc_FillRect"/>
       </Item>
+      <Item>
+        <Filename Value="atsynedit_scrollbar.pas"/>
+        <UnitName Value="ATSynEdit_Scrollbar"/>
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>

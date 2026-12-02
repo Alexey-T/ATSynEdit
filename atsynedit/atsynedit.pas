@@ -75,6 +75,7 @@ uses
   ATSynEdit_LinkCache,
   ATSynEdit_FGL,
   ATSynEdit_ClipRecents,
+  ATSynEdit_Scrollbar,
   ATScrollBar;
 
 type
@@ -912,7 +913,7 @@ type
     FScrollVertMinimap,
     FScrollHorzMinimap: TATEditorScrollInfo;
     FScrollbarVert,
-    FScrollbarHorz: TATScrollbar;
+    FScrollbarHorz: TATEditorScrollbarBase;
     FScrollbarLock: boolean;
     FPrevHorz,
     FPrevVert: TATEditorScrollInfo;
@@ -1298,6 +1299,11 @@ type
     procedure FoldedMarkTooltip_OnMouseEnter(Sender: TObject);
     procedure OnNewScrollbarHorzChanged(Sender: TObject);
     procedure OnNewScrollbarVertChanged(Sender: TObject);
+    procedure InitScrollbarImpl(ABar: TATEditorScrollbarBase; AVertical: boolean);
+    function GetScrollbarVert: TATScrollbar;
+    function GetScrollbarHorz: TATScrollbar;
+    procedure SetScrollbarImplVert(AValue: TATEditorScrollbarBase);
+    procedure SetScrollbarImplHorz(AValue: TATEditorScrollbarBase);
     procedure DoPartCalc_CreateNew(var AParts: TATLineParts; AOffsetMax,
       ALineIndex, ACharIndex: integer; AColorBG: TColor; AWithSelection: boolean);
     procedure DoPartCalc_ApplySelectionOver(var AParts: TATLineParts; AOffsetMax,
@@ -1725,8 +1731,10 @@ type
     //common
     property ScrollVert: TATEditorScrollInfo read FScrollVert write FScrollVert;
     property ScrollHorz: TATEditorScrollInfo read FScrollHorz write FScrollHorz;
-    property ScrollbarVert: TATScrollbar read FScrollbarVert;
-    property ScrollbarHorz: TATScrollbar read FScrollbarHorz;
+    property ScrollbarVert: TATScrollbar read GetScrollbarVert; //nil, if ScrollbarImplVert doesn't use TATScrollbar
+    property ScrollbarHorz: TATScrollbar read GetScrollbarHorz; //nil, if ScrollbarImplHorz doesn't use TATScrollbar
+    property ScrollbarImplVert: TATEditorScrollbarBase read FScrollbarVert write SetScrollbarImplVert; //editor owns the object; assign nil to restore default
+    property ScrollbarImplHorz: TATEditorScrollbarBase read FScrollbarHorz write SetScrollbarImplHorz; //editor owns the object; assign nil to restore default
     property ParentFrameObject: TCustomFrame read FParentFrameObject write FParentFrameObject; //for CudaText; not the same as editor's Parent
     property CaretShapeNormal: TATCaretShape read FCaretShapeNormal;
     property CaretShapeOverwrite: TATCaretShape read FCaretShapeOverwrite;
@@ -3185,8 +3193,8 @@ begin
 
   if ModeOneLine then
   begin
-    FScrollbarVert.Hide;
-    FScrollbarHorz.Hide;
+    FScrollbarVert.Control.Hide;
+    FScrollbarHorz.Control.Hide;
     //don't exit, we still need calculation of FScrollHorz fields
   end;
 
@@ -3281,16 +3289,16 @@ begin
 
   bVert1:= ShowOsBarVert;
   bHorz1:= ShowOsBarHorz;
-  bVertOur1:= FScrollbarVert.Visible;
-  bHorzOur1:= FScrollbarHorz.Visible;
+  bVertOur1:= FScrollbarVert.Control.Visible;
+  bHorzOur1:= FScrollbarHorz.Control.Visible;
 
   UpdateScrollbarVert;
   UpdateScrollbarHorz;
 
   bVert2:= ShowOsBarVert;
   bHorz2:= ShowOsBarHorz;
-  bVertOur2:= FScrollbarVert.Visible;
-  bHorzOur2:= FScrollbarHorz.Visible;
+  bVertOur2:= FScrollbarVert.Control.Visible;
+  bHorzOur2:= FScrollbarHorz.Control.Visible;
 
   bChangedBarsOs:= (bVert1<>bVert2) or (bHorz1<>bHorz2);
   bChangedBarsOur:= (bVertOur1<>bVertOur2) or (bHorzOur1<>bHorzOur2);
@@ -3331,17 +3339,19 @@ begin
       NeedBar:= (FScrollVert.SmoothPos>0) or (FScrollVert.NMax>FScrollVert.NPage);
   end;
 
-  FScrollbarVert.Visible:= NeedBar and FOptScrollbarsNew;
+  FScrollbarVert.Control.Visible:= NeedBar and FOptScrollbarsNew;
   ShowOsBarVert:= NeedBar and not FOptScrollbarsNew;
 
-  if FScrollbarVert.Visible then
+  if FScrollbarVert.Control.Visible then
   begin
     FScrollbarLock:= true;
-    FScrollbarVert.Min:= 0;
-    FScrollbarVert.Max:= FScrollVert.SmoothMax;
-    FScrollbarVert.SmallChange:= FScrollVert.CharSizeScaled div ATEditorCharXScale;
-    FScrollbarVert.PageSize:= FScrollVert.SmoothPage;
-    FScrollbarVert.Position:= FScrollVert.SmoothPos;
+    FScrollbarVert.Update(
+      FScrollVert.SmoothMax,
+      FScrollVert.CharSizeScaled div ATEditorCharXScale,
+      FScrollVert.SmoothPage,
+      FScrollVert.SmoothPos,
+      false
+      );
     FScrollbarLock:= false;
   end;
 
@@ -3381,18 +3391,19 @@ begin
       NeedBar:= (FScrollHorz.SmoothPos>0) or (FScrollHorz.NMax>FScrollHorz.NPage);
   end;
 
-  FScrollbarHorz.Visible:= NeedBar and FOptScrollbarsNew;
+  FScrollbarHorz.Control.Visible:= NeedBar and FOptScrollbarsNew;
   ShowOsBarHorz:= NeedBar and not FOptScrollbarsNew;
 
-  if FScrollbarHorz.Visible then
+  if FScrollbarHorz.Control.Visible then
   begin
     FScrollbarLock:= true;
-    FScrollbarHorz.Min:= 0;
-    FScrollbarHorz.Max:= FScrollHorz.SmoothMax;
-    FScrollbarHorz.SmallChange:= FScrollHorz.CharSizeScaled div ATEditorCharXScale;
-    FScrollbarHorz.PageSize:= FScrollHorz.SmoothPage;
-    FScrollbarHorz.Position:= FScrollHorz.SmoothPos;
-    FScrollbarHorz.IndentCorner:= IfThen(FScrollbarVert.Visible, 100, 0);
+    FScrollbarHorz.Update(
+      FScrollHorz.SmoothMax,
+      FScrollHorz.CharSizeScaled div ATEditorCharXScale,
+      FScrollHorz.SmoothPage,
+      FScrollHorz.SmoothPos,
+      FScrollbarVert.Control.Visible
+      );
     FScrollbarLock:= false;
   end;
 
@@ -3476,8 +3487,8 @@ procedure TATSynEdit.GetRectMicromap(out R: TRect);
 var
   NWidth: integer;
 begin
-  if FMicromapOnScrollbar and FOptScrollbarsNew and Assigned(FScrollbarVert) then
-    NWidth:= FScrollbarVert.Width - 2*ATScrollbarTheme.BorderSize
+  if FMicromapOnScrollbar and FOptScrollbarsNew and Assigned(ScrollbarVert) then
+    NWidth:= ScrollbarVert.Width - 2*ATScrollbarTheme.BorderSize
   else
     NWidth:= FCharSize.XScaled div ATEditorCharXScale * FMicromapWidthInAvgChars div 100;
 
@@ -5505,26 +5516,11 @@ begin
   FFontBoldItalic:= TFont.Create;
   FFontBoldItalic.Name:= '';
 
-  FScrollbarVert:= TATScrollbar.Create(Self);
-  FScrollbarVert.Hide;
-  FScrollbarVert.Parent:= Self;
-  FScrollbarVert.Align:= alRight;
-  FScrollbarVert.Kind:= sbVertical;
-  FScrollbarVert.Cursor:= crArrow;
-  FScrollbarVert.Width:= ATScrollbarTheme.InitialSize;
-  FScrollbarVert.Update;
-  FScrollbarVert.OnChange:= @OnNewScrollbarVertChanged;
+  FScrollbarVert:= TATEditorScrollbar.Create(Self, true);
+  InitScrollbarImpl(FScrollbarVert, true);
 
-  FScrollbarHorz:= TATScrollbar.Create(Self);
-  FScrollbarHorz.Hide;
-  FScrollbarHorz.Parent:= Self;
-  FScrollbarHorz.Align:= alBottom;
-  FScrollbarHorz.Kind:= sbHorizontal;
-  FScrollbarHorz.Cursor:= crArrow;
-  FScrollbarHorz.Height:= ATScrollbarTheme.InitialSize;
-  FScrollbarHorz.IndentCorner:= 100;
-  FScrollbarHorz.Update;
-  FScrollbarHorz.OnChange:= @OnNewScrollbarHorzChanged;
+  FScrollbarHorz:= TATEditorScrollbar.Create(Self, false);
+  InitScrollbarImpl(FScrollbarHorz, false);
 
   FCaretShapeNormal:= TATCaretShape.Create;
   FCaretShapeOverwrite:= TATCaretShape.Create;
@@ -6057,6 +6053,8 @@ begin
   FreeAndNil(FCaretShapeNormal);
   FreeAndNil(FCaretShapeOverwrite);
   FreeAndNil(FCaretShapeReadonly);
+  FreeAndNil(FScrollbarVert);
+  FreeAndNil(FScrollbarHorz);
   inherited;
 end;
 
@@ -6101,10 +6099,10 @@ begin
   begin
     if FOptScrollbarsNew then
     begin
-      if FScrollbarVert.Visible then
-        Dec(W, FScrollbarVert.Width);
-      if FScrollbarHorz.Visible then
-        Dec(H, FScrollbarHorz.Height);
+      if FScrollbarVert.Control.Visible then
+        Dec(W, FScrollbarVert.Control.Width);
+      if FScrollbarHorz.Control.Visible then
+        Dec(H, FScrollbarHorz.Control.Height);
     end
     else
     begin
@@ -10987,6 +10985,64 @@ begin
   if FScrollbarLock then exit;
   UpdateScrollInfoFromSmoothPos(FScrollHorz, FScrollbarHorz.Position);
   InvalidateEx(true, true);
+end;
+
+procedure TATSynEdit.InitScrollbarImpl(ABar: TATEditorScrollbarBase; AVertical: boolean);
+var
+  Ctl: TControl;
+begin
+  Ctl:= ABar.Control;
+  Ctl.Hide;
+  Ctl.Parent:= Self;
+  Ctl.Cursor:= crArrow;
+  if AVertical then
+  begin
+    Ctl.Align:= alRight;
+    ABar.OnChange:= @OnNewScrollbarVertChanged;
+  end
+  else
+  begin
+    Ctl.Align:= alBottom;
+    ABar.OnChange:= @OnNewScrollbarHorzChanged;
+  end;
+end;
+
+function TATSynEdit.GetScrollbarVert: TATScrollbar;
+begin
+  if Assigned(FScrollbarVert) and (FScrollbarVert.Control is TATScrollbar) then
+    Result:= TATScrollbar(FScrollbarVert.Control)
+  else
+    Result:= nil;
+end;
+
+function TATSynEdit.GetScrollbarHorz: TATScrollbar;
+begin
+  if Assigned(FScrollbarHorz) and (FScrollbarHorz.Control is TATScrollbar) then
+    Result:= TATScrollbar(FScrollbarHorz.Control)
+  else
+    Result:= nil;
+end;
+
+procedure TATSynEdit.SetScrollbarImplVert(AValue: TATEditorScrollbarBase);
+begin
+  if FScrollbarVert=AValue then exit;
+  FScrollbarVert.Free;
+  if AValue=nil then
+    AValue:= TATEditorScrollbar.Create(Self, true);
+  FScrollbarVert:= AValue;
+  InitScrollbarImpl(FScrollbarVert, true);
+  Invalidate;
+end;
+
+procedure TATSynEdit.SetScrollbarImplHorz(AValue: TATEditorScrollbarBase);
+begin
+  if FScrollbarHorz=AValue then exit;
+  FScrollbarHorz.Free;
+  if AValue=nil then
+    AValue:= TATEditorScrollbar.Create(Self, false);
+  FScrollbarHorz:= AValue;
+  InitScrollbarImpl(FScrollbarHorz, false);
+  Invalidate;
 end;
 
 procedure TATSynEdit.TimerIdleTick(Sender: TObject);

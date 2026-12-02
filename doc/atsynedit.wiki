@@ -1141,6 +1141,33 @@ You can try to disable this workaround in file atsynedit_defines.inc:
                          //ok also for win32    
 </syntaxhighlight>
 
+==How to use custom scrollbars?==
+When OptScrollbarsNew=true, editor shows its own scrollbars instead of OS scrollbars. By default they are TATScrollbar controls from ATFlatControls package. You can replace them with any other scrollbar control: make a child class of TATEditorScrollbarBase (unit ATSynEdit_Scrollbar), which creates and frees that control, and assign its objects to editor props ScrollbarImplVert, ScrollbarImplHorz. Editor owns these objects, it frees the previous object on assigning. Assign nil to restore the default scrollbar.
+
+<syntaxhighlight lang="pascal">
+  TATEditorScrollbarBase = class
+  protected
+    function GetControl: TControl; virtual; abstract;
+    function GetPosition: Int64; virtual; abstract;
+    procedure DoChange;
+  public
+    procedure Update(const AMax, ASmallChange, APageSize, APosition: Int64;
+      AIndentCorner: boolean); virtual; abstract;
+    property Control: TControl read GetControl;
+    property Position: Int64 read GetPosition;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+  end;
+</syntaxhighlight>
+
+* Control: editor sets its Parent, Align (alRight or alBottom), Cursor, Visible. Width of vertical control and Height of horizontal control give the size of scrollbar.
+* Update: called on editor repaint, when the control is visible. Values are in pixels, they can be bigger than MaxInt. Minimal position is 0. AIndentCorner is used only for horizontal bar: it's True when vertical bar is visible, so horizontal bar should leave the square at its right edge.
+* Position: must return the current position of the control.
+* DoChange: child class must call it, when user changes the position in the control.
+
+Props ScrollbarVert, ScrollbarHorz return TATScrollbar object, or nil if custom scrollbar doesn't use TATScrollbar. Option OptMicromapOnScrollbar works only with TATScrollbar.
+
+See demo app/demo_custom_scrollbar, it uses LCL TScrollBar.
+
 ==more==
 
 = Auto-completion lists =
