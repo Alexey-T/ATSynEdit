@@ -5015,6 +5015,7 @@ var
   GutterItem: TATGutterItem;
   bLineWithCaret, bHandled, bIconPainted: boolean;
   NLinesIndex, NBandDecor, NBookmarkIndex, NShift2ndIcon: integer;
+  NLineBottom: integer;
   TempRect: TRect;
 begin
   St:= Strings;
@@ -5025,6 +5026,10 @@ begin
   bIconPainted:= false;
 
   Inc(ARect.Top, FSpacingTopEdge);
+
+  //ARect includes the gaps under the line; what belongs to the line itself
+  //(caret BG of number, decor, bookmark, line state) must not be stretched over them
+  NLineBottom:= Min(ARect.Bottom, ARect.Top+ACharSize.Y);
 
   //paint area over scrolled text
   CanvasFillRect(C, Rect(
@@ -5046,7 +5051,7 @@ begin
         GutterItem.Left,
         ARect.Top,
         GutterItem.Right,
-        ARect.Bottom,
+        NLineBottom,
         false);
       C.Font.Color:= Colors.GutterCaretFont;
     end
@@ -5071,7 +5076,7 @@ begin
           GutterItem.Left,
           ARect.Top,
           GutterItem.Right,
-          ARect.Bottom
+          NLineBottom
           ),
         bIconPainted
         );
@@ -5088,7 +5093,7 @@ begin
           GutterItem.Left,
           ARect.Top,
           GutterItem.Right,
-          ARect.Bottom
+          NLineBottom
           );
 
         //if decor's icon was painted on this place before, shift current bookmark's icon to the right
@@ -5145,7 +5150,7 @@ begin
         GutterItem.Left,
         ARect.Top,
         GutterItem.Right,
-        ARect.Bottom,
+        NLineBottom,
         false);
   end;
 
