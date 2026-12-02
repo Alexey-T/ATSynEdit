@@ -489,6 +489,7 @@ type
   TATSynEditDrawGapEvent = procedure(Sender: TObject; C: TCanvas; const ARect: TRect; AGap: TATGapItem) of object;
   TATSynEditCalcBookmarkColorEvent = procedure(Sender: TObject; ABookmarkKind: integer; var AColor: TColor) of object;
   TATSynEditCalcStapleEvent = procedure(Sender: TObject; ALine, AIndent: integer; var AStapleColor: TColor) of object;
+  TATSynEditCalcLineNumberEvent = procedure(Sender: TObject; ALine: integer; var AText: string; var AColor: TColor) of object;
   TATSynEditCalcHiliteEvent = procedure(Sender: TObject; var AParts: TATLineParts;
     ALineIndex, ACharIndex, ALineLen: integer; var AColorAfterEol: TColor) of object;
   TATSynEditPasteEvent = procedure(Sender: TObject; var AHandled: boolean;
@@ -825,6 +826,7 @@ type
     FOnCalcHilite: TATSynEditCalcHiliteEvent;
     FOnCalcStaple: TATSynEditCalcStapleEvent;
     FOnCalcBookmarkColor: TATSynEditCalcBookmarkColorEvent;
+    FOnCalcLineNumber: TATSynEditCalcLineNumberEvent;
     FOnCalcTabSize: TATStringTabCalcEvent;
     FOnPaste: TATSynEditPasteEvent;
     FOnHotspotEnter: TATSynEditHotspotEvent;
@@ -2080,6 +2082,7 @@ type
     property OnCalcStaple: TATSynEditCalcStapleEvent read FOnCalcStaple write FOnCalcStaple;
     property OnCalcTabSize: TATStringTabCalcEvent read FOnCalcTabSize write FOnCalcTabSize;
     property OnCalcBookmarkColor: TATSynEditCalcBookmarkColorEvent read FOnCalcBookmarkColor write FOnCalcBookmarkColor;
+    property OnCalcLineNumber: TATSynEditCalcLineNumberEvent read FOnCalcLineNumber write FOnCalcLineNumber;
     property OnBeforeCalcHilite: TATSynEditBeforeOrAfterHiliteEvent read FOnBeforeCalcHilite write FOnBeforeCalcHilite;
     property OnAfterCalcHilite: TATSynEditBeforeOrAfterHiliteEvent read FOnAfterCalcHilite write FOnAfterCalcHilite;
     property OnPaint;
@@ -9237,8 +9240,16 @@ var
   SText: string;
   P: TPoint;
   NNumberWidth, NLineWidthPx: integer;
+  NColor: TColor;
 begin
   SText:= DoFormatLineNumber(ALineIndex+1);
+
+  if Assigned(FOnCalcLineNumber) then
+  begin
+    NColor:= C.Font.Color;
+    FOnCalcLineNumber(Self, ALineIndex, SText, NColor);
+    C.Font.Color:= NColor;
+  end;
 
   case SText of
     '':
