@@ -2806,6 +2806,15 @@ begin
     (NLinesCount>2);
   if FWrapInfo.VirtualMode then
   begin
+    //virtual mode doesn't use wrap-items, but old items are still in the list;
+    //on forced update drop them, to not reuse them after virtual mode is left
+    //(e.g. SetText without fold-ranges, then lexer adds fold-ranges);
+    //empty list gives the full recalculation later
+    if AForceUpdate then
+    begin
+      FWrapInfo.Clear;
+      FWrapUpdateNeeded:= true;
+    end;
     //Random(1); //debug
     exit;
   end;
