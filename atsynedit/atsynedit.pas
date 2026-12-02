@@ -1083,6 +1083,7 @@ type
     FOptGutterShowFoldLinesAll: boolean;
     FOptGutterShowFoldLinesForCaret: boolean;
     FOptGutterShowBracketDecor: boolean;
+    FOptGutterLineHeightAtGaps: boolean;
     FOptGutterWidthBookmarks: integer;
     FOptGutterWidthNumbers: integer;
     FOptGutterWidthFolding: integer;
@@ -2217,6 +2218,7 @@ type
     property OptGutterShowFoldLinesAll: boolean read FOptGutterShowFoldLinesAll write FOptGutterShowFoldLinesAll default false;
     property OptGutterShowFoldLinesForCaret: boolean read FOptGutterShowFoldLinesForCaret write FOptGutterShowFoldLinesForCaret default true;
     property OptGutterShowBracketDecor: boolean read FOptGutterShowBracketDecor write FOptGutterShowBracketDecor default true;
+    property OptGutterLineHeightAtGaps: boolean read FOptGutterLineHeightAtGaps write FOptGutterLineHeightAtGaps default false;
     property OptGutterWidthBookmarks: integer read FOptGutterWidthBookmarks write FOptGutterWidthBookmarks default cInitGutterWidthBookmarks;
     property OptGutterWidthNumbers: integer read FOptGutterWidthNumbers write FOptGutterWidthNumbers default cInitGutterWidthNumbers;
     property OptGutterWidthFolding: integer read FOptGutterWidthFolding write FOptGutterWidthFolding default cInitGutterWidthFolding;
@@ -5027,9 +5029,12 @@ begin
 
   Inc(ARect.Top, FSpacingTopEdge);
 
-  //ARect includes the gaps under the line; what belongs to the line itself
-  //(caret BG of number, decor, bookmark, line state) must not be stretched over them
-  NLineBottom:= Min(ARect.Bottom, ARect.Top+ACharSize.Y);
+  //ARect includes the gaps under the line; with OptGutterLineHeightAtGaps, what belongs
+  //to the line itself (caret BG of number, decor, bookmark, line state) is not stretched over them
+  if FOptGutterLineHeightAtGaps then
+    NLineBottom:= Min(ARect.Bottom, ARect.Top+ACharSize.Y)
+  else
+    NLineBottom:= ARect.Bottom;
 
   //paint area over scrolled text
   CanvasFillRect(C, Rect(
@@ -5757,6 +5762,7 @@ begin
   FOptGutterShowFoldLinesAll:= false;
   FOptGutterShowFoldLinesForCaret:= true;
   FOptGutterShowBracketDecor:= true;
+  FOptGutterLineHeightAtGaps:= false;
   FOptGutterWidthBookmarks:= cInitGutterWidthBookmarks;
   FOptGutterWidthNumbers:= cInitGutterWidthNumbers;
   FOptGutterWidthFolding:= cInitGutterWidthFolding;
