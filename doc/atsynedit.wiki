@@ -878,6 +878,7 @@ ATSynEdit has API which allows to make report to any format. It's function DoCal
 * OnBeforeCalcHilite: Called before OnCalcHilite for first visible line.
 * OnCalcBookmarkColor: Called to determine color of bookmark (background color of line with bookmark).
 * OnCalcHilite: Called to calculate syntax highlight for a line (or wrapped part of line). You need to fill TATLineParts struct for this line.
+* OnCalcLineNumber: Called to determine text and color of line number on gutter. Param ALine is 0-based line index, AText is the text which editor is going to paint (it depends on OptNumbersStyle). Set AText to empty string to paint nothing. If custom text is longer than the usual number, turn off OptNumbersAutosize and set OptGutterWidthNumbers.
 * OnCalcStaple: Called to determine color of block staple (vertical line which is painted near fold-ranges). 
 * OnChange: Called after any command which changes text.
 * OnChangeCaretPos: Called after any command which changes caret(s) position(s).

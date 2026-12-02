@@ -2,6 +2,7 @@
 + add: abstract class TATEditorScrollbarBase (unit ATSynEdit_Scrollbar), it allows to use any control as editor scrollbar, when OptScrollbarsNew=true
 + add: props ScrollbarImplVert, ScrollbarImplHorz; default objects are of class TATEditorScrollbar (it uses TATScrollbar)
 * change: props ScrollbarVert, ScrollbarHorz return nil, if custom scrollbar doesn't use TATScrollbar
++ add: event OnCalcLineNumber, it allows to change text and color of line numbers on gutter
 
 2026.09.18
 * change: changed signature of OnDrawBookmarkIcon
