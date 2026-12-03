@@ -6912,6 +6912,9 @@ begin
     (Width=FLastControlWidth) and //don't fix it, when wrap-info must be recalculated for new width
     IsLastCaretVisibleVertically;
 
+  FLastControlWidth:= Width;
+  FLastControlHeight:= Height;
+
   if bNeedResetLineTop then
     FLineTopTodo:= 0 //fix outdated LineTop after height increased (CudaText #6221)
   else
@@ -6926,19 +6929,12 @@ begin
   else
     FLineTopTodo:= GetLineTop;
 
-  if (FLastControlWidth<>Width) or
-    (FLastControlHeight<>Height) then
-  begin
-    FLastControlWidth:= Width;
-    FLastControlHeight:= Height;
+  Include(FPaintFlags, TATEditorInternalFlag.Resize);
+  if FWrapMode<>TATEditorWrapMode.ModeOff then
+    FWrapUpdateNeeded:= true;
 
-    Include(FPaintFlags, TATEditorInternalFlag.Resize);
-    if FWrapMode<>TATEditorWrapMode.ModeOff then
-      FWrapUpdateNeeded:= true;
-
-    if not FPaintStarted then exit;
-    Invalidate;
-  end;
+  if not FPaintStarted then exit;
+  Invalidate;
 end;
 
 procedure TATSynEdit.DoContextPopup(MousePos: TPoint; var Handled: Boolean);
