@@ -1464,6 +1464,8 @@ type
       AY2: integer; AEntireHeight: boolean);
     procedure DoPaintLockedWarning(C: TCanvas);
     procedure DoPaintStaple(C: TCanvas; const R: TRect; AColor: TColor; AWithEdge1, AWithEdge2: boolean);
+    procedure DoPaintStapleBrokenAtGaps(C: TCanvas; const R: TRect; AColor: TColor;
+      ALineFrom, ALineTo, ACharHeight: integer);
     procedure DoPaintStaples(C: TCanvas;
       const ARect: TRect;
       const ACharSize: TATEditorCharSize;
@@ -10544,6 +10546,54 @@ begin
     CanvasLineEx(C, AColor, FOptStapleStyle, R.Left, R.Bottom, R.Right, R.Bottom, true);
 end;
 
+procedure TATSynEdit.DoPaintStapleBrokenAtGaps(C: TCanvas; const R: TRect; AColor: TColor;
+  ALineFrom, ALineTo, ACharHeight: integer);
+//paints the staple R in parts, which skip the gaps under the lines ALineFrom..ALineTo
+//(lines inside the block of staple, except its last line: gaps under it are below the staple)
+var
+  St: TATStrings;
+  RectPart: TRect;
+  PntGap: TATPoint;
+  NLine, NGapSize, NGapTop, NPartTop, iSorted: integer;
+  bEdge1: boolean;
+begin
+  St:= Strings;
+  Gaps.EnsureSortedIndex;
+  RectPart:= R;
+  NPartTop:= R.Top;
+  bEdge1:= true;
+
+  for iSorted:= Gaps.SortedLowerBound(ALineFrom) to Gaps.SortedUpperBound(ALineTo)-1 do
+  begin
+    NLine:= Gaps.SortedLineIndex(iSorted);
+    if not St.IsIndexValid(NLine) then Continue;
+    NGapSize:= GapsSizeForLine(NLine); //0 for hidden line
+    if NGapSize<=0 then Continue;
+
+    //gaps are below the last wrapped part of line
+    PntGap:= CaretPosToClientPos(Point(St.LinesLen[NLine], NLine));
+    NGapTop:= PntGap.Y+ACharHeight;
+    if NGapTop+NGapSize<=NPartTop then Continue;
+    if NGapTop>R.Bottom then Break;
+
+    if NGapTop-1>NPartTop then
+    begin
+      RectPart.Top:= NPartTop;
+      RectPart.Bottom:= NGapTop-1;
+      DoPaintStaple(C, RectPart, AColor, bEdge1, false);
+      bEdge1:= false;
+    end;
+    NPartTop:= NGapTop+NGapSize;
+  end;
+
+  if NPartTop<R.Bottom then
+  begin
+    RectPart.Top:= NPartTop;
+    RectPart.Bottom:= R.Bottom;
+    DoPaintStaple(C, RectPart, AColor, bEdge1, true);
+  end;
+end;
+
 procedure TATSynEdit.DoPaintStaples(C: TCanvas;
   const ARect: TRect;
   const ACharSize: TATEditorCharSize;
@@ -10560,54 +10610,6 @@ var
   NColor, NColorNormal, NColorActive: TColor;
   bIndentBasedFolding: boolean;
   i: integer;
-  //
-  //paints the staple in parts, which skip the gaps under the lines inside the range;
-  //the gap(s) under the last line of range are below the staple
-  procedure PaintStapleBrokenAtGaps(ALineFrom, ALineTo: integer);
-  var
-    AllGaps: TATGaps;
-    RectPart: TRect;
-    PntGap: TATPoint;
-    NLine, NGapSize, NGapTop, NPartTop, iSorted: integer;
-    bEdge1: boolean;
-  begin
-    AllGaps:= Gaps;
-    AllGaps.EnsureSortedIndex;
-    RectPart:= RectStaple;
-    NPartTop:= RectStaple.Top;
-    bEdge1:= true;
-
-    for iSorted:= AllGaps.SortedLowerBound(ALineFrom) to AllGaps.SortedUpperBound(ALineTo)-1 do
-    begin
-      NLine:= AllGaps.SortedLineIndex(iSorted);
-      if not St.IsIndexValid(NLine) then Continue;
-      NGapSize:= GapsSizeForLine(NLine); //0 for hidden line
-      if NGapSize<=0 then Continue;
-
-      //gaps are below the last wrapped part of line
-      PntGap:= CaretPosToClientPos(Point(St.LinesLen[NLine], NLine));
-      NGapTop:= PntGap.Y+ACharSize.Y;
-      if NGapTop+NGapSize<=NPartTop then Continue;
-      if NGapTop>RectStaple.Bottom then Break;
-
-      if NGapTop-1>NPartTop then
-      begin
-        RectPart.Top:= NPartTop;
-        RectPart.Bottom:= NGapTop-1;
-        DoPaintStaple(C, RectPart, NColor, bEdge1, false);
-        bEdge1:= false;
-      end;
-      NPartTop:= NGapTop+NGapSize;
-    end;
-
-    if NPartTop<RectStaple.Bottom then
-    begin
-      RectPart.Top:= NPartTop;
-      RectPart.Bottom:= RectStaple.Bottom;
-      DoPaintStaple(C, RectPart, NColor, bEdge1, true);
-    end;
-  end;
-  //
 begin
   if FOptStapleStyle=TATLineStyle.None then Exit;
   if not FFold.HasStaples then Exit;
@@ -10695,9 +10697,10 @@ begin
         FOnCalcStaple(Self, Range^.Y, NIndent, NColor);
 
       if FOptStapleBreakAtGaps and (Gaps.Count>0) then
-        PaintStapleBrokenAtGaps(
+        DoPaintStapleBrokenAtGaps(C, RectStaple, NColor,
           Max(Range^.Y, nLineFrom),
-          Min(Range^.Y2-1, nLineTo))
+          Min(Range^.Y2-1, nLineTo),
+          ACharSize.Y)
       else
         DoPaintStaple(C, RectStaple, NColor, true, true);
     end;
