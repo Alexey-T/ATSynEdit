@@ -2487,7 +2487,7 @@ end;
 
 procedure TATSynEdit.DoPaintRuler(C: TCanvas);
 var
-  NCoordX, NPrevFontSize, NRulerStart, NOutput,
+  NCoordX, NPrevFontSize, NFontSize, NRulerStart, NOutput,
   NTopIndent, NMarkHeight, i: integer;
   NCharWidthScaled: integer;
   Str: string;
@@ -2498,6 +2498,7 @@ begin
 
   C.Font.Name:= Font.Name;
   C.Font.Size:= DoScaleFont(Font.Size) * FOptRulerFontSizePercents div 100;
+  NFontSize:= C.Font.Size;
   C.Font.Color:= Colors.RulerFont;
   C.Pen.Color:= Colors.RulerFont;
   C.Brush.Color:= FColorRulerBG;
@@ -2517,7 +2518,7 @@ begin
           if (i mod 10 = 0) then
           begin
             Str:= IntToStr(NOutput);
-            CanvasTextOutSimplest(C, NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, Str);
+            EditorTextOut(C, UnicodeString(Str), NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, NFontSize, Colors.RulerFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
           end;
         end;
       TATEditorRulerNumeration.Num_1_11_21:
@@ -2526,7 +2527,7 @@ begin
           if (i mod 10 = 0) then
           begin
             Str:= IntToStr(NOutput+1{!});
-            CanvasTextOutSimplest(C, NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, Str);
+            EditorTextOut(C, UnicodeString(Str), NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, NFontSize, Colors.RulerFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
           end;
         end;
       TATEditorRulerNumeration.Num_1_10_20:
@@ -2535,7 +2536,7 @@ begin
           if (NOutput=1) or (NOutput mod 10 = 0) then
           begin
             Str:= IntToStr(NOutput);
-            CanvasTextOutSimplest(C, NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, Str);
+            EditorTextOut(C, UnicodeString(Str), NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, NFontSize, Colors.RulerFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
           end;
         end;
     end;
@@ -3693,8 +3694,6 @@ var
   SItem: string;
   NTop: integer;
   bOneLine: boolean;
-const
-  cBrushStyles: array[boolean] of TBrushStyle = (bsClear, bsSolid);
 begin
   if (AText='') or (AColorFont=clNone) then exit;
 
@@ -3709,7 +3708,8 @@ begin
 
   C.Font.Color:= AColorFont;
   C.Brush.Color:= AColorBack;
-  C.Brush.Style:= cBrushStyles[AColorBack<>clNone];
+  //background is painted by CanvasFillRect, text is painted transparently
+  C.Brush.Style:= bsClear;
 
   bOneLine:= Pos(#10, AText)=0;
 
@@ -3726,10 +3726,16 @@ begin
   begin
     if not bOneLine then
       TextSize:= C.TextExtent(SItem);
-    C.TextOut(
+    if AColorBack<>clNone then
+      CanvasFillRect(C,
+        Rect(ClientWidth-TextSize.cx, NTop, ClientWidth, NTop+TextSize.cy),
+        AColorBack);
+    EditorTextOut(C,
+      UTF8Decode(SItem),
       ClientWidth-TextSize.cx,
       NTop,
-      SItem
+      C.Font.Size,
+      AColorFont
       );
     if AColorBorder<>clNone then
     begin
@@ -3755,8 +3761,6 @@ var
   TextSize: Types.TSize;
   SItem: string;
   NTop: integer;
-const
-  cBrushStyles: array[boolean] of TBrushStyle = (bsClear, bsSolid);
 begin
   if (AText='') or (AColorFont=clNone) then exit;
 
@@ -3770,17 +3774,24 @@ begin
     C.Font.Size:= Self.Font.Size;
   C.Font.Color:= AColorFont;
   C.Brush.Color:= AColorBack;
-  C.Brush.Style:= cBrushStyles[AColorBack<>clNone];
+  //background is painted by CanvasFillRect, text is painted transparently
+  C.Brush.Style:= bsClear;
 
   Sep.Init(AText, #10);
   NTop:= 0;
   while Sep.GetItemStr(SItem) do
   begin
     TextSize:= C.TextExtent(SItem);
-    C.TextOut(
+    if AColorBack<>clNone then
+      CanvasFillRect(C,
+        Rect(ClientWidth-TextSize.cx, NTop, ClientWidth, NTop+TextSize.cy),
+        AColorBack);
+    EditorTextOut(C,
+      UTF8Decode(SItem),
       ClientWidth-TextSize.cx,
       NTop,
-      SItem
+      C.Font.Size,
+      AColorFont
       );
     if AColorBorder<>clNone then
     begin
@@ -3904,7 +3915,7 @@ begin
   begin
     C.Font.Color:= clRed;
     C.Brush.Color:= clWhite;
-    CanvasTextOutSimplest(C, 4, 4, EditorParserExceptionMessage);
+    EditorTextOut(C, UTF8Decode(EditorParserExceptionMessage), 4, 4, C.Font.Size, clRed);
   end;
 end;
 
@@ -4518,8 +4529,7 @@ begin
     begin
       //some bug in making parts! to fix!
       //raise Exception.Create('Program bug in text renderer, report to author!');
-      C.Font.Color:= clRed;
-      C.TextOut(CurrPointText.X, CurrPointText.Y, 'Program bug in text renderer, report to author!');
+      EditorTextOut(C, 'Program bug in text renderer, report to author!', CurrPointText.X, CurrPointText.Y, C.Font.Size, clRed);
       Exit;
     end;
 
@@ -5417,6 +5427,7 @@ procedure TATSynEdit.DoPaintFoldedMark(C: TCanvas;
   const AMarkText: string);
 var
   Str: string;
+  TextSize: Types.TSize;
   RectMark: TRect;
   FoldMark: TATFoldedMark;
   NWidth, NRangeIndex, NLastFoldedLine: integer;
@@ -5448,15 +5459,27 @@ begin
     C.Brush.Color:= FColorCollapseMarkBG;
   end;
 
-  //paint text
-  if not FOptShowFoldedMarkWithSelectionBG then
-    C.Brush.Style:= bsClear;
+  //paint text;
+  //background is painted by CanvasFillRect, text is painted transparently
+  TextSize:= C.TextExtent(Str);
+  if FOptShowFoldedMarkWithSelectionBG then
+    CanvasFillRect(C,
+      Bounds(
+        ACoordX+ATEditorOptions.FoldedMarkIndentInner,
+        ACoordY+FSpacingTopEdge+FSpacingTop,
+        TextSize.cx,
+        TextSize.cy),
+      C.Brush.Color);
+  C.Brush.Style:= bsClear;
 
-  C.TextOut(
+  EditorTextOut(C,
+    UTF8Decode(Str),
     ACoordX+ATEditorOptions.FoldedMarkIndentInner,
     ACoordY+FSpacingTopEdge+FSpacingTop,
-    Str);
-  NWidth:= C.TextWidth(Str) + 2*ATEditorOptions.FoldedMarkIndentInner;
+    C.Font.Size,
+    C.Font.Color
+    );
+  NWidth:= TextSize.cx + 2*ATEditorOptions.FoldedMarkIndentInner;
 
   //paint frame
   RectMark:= Rect(ACoordX, ACoordY, ACoordX+NWidth, ACoordY+FCharSize.Y);
@@ -8910,7 +8933,7 @@ begin
       NCoordY:= ACaret.CoordY;
       if FSpacingBottom<0 then
         Inc(NCoordY, FSpacingBottom);
-      CanvasTextOutSimplest(C, NCoordX, NCoordY, UnicodeString(ACaret.CharAtCaret));
+      EditorTextOut(C, UnicodeString(ACaret.CharAtCaret), NCoordX, NCoordY, C.Font.Size, ACaret.CharColor);
     end;
   end;
 end;
@@ -9310,10 +9333,12 @@ begin
         end;
 
         C.Brush.Style:= bsClear;
-        CanvasTextOutSimplest(C,
+        EditorTextOut(C,
+          UTF8Decode(SText),
           P.X,
           P.Y+FSpacingTopEdge+FSpacingTop,
-          SText
+          C.Font.Size,
+          C.Font.Color
           );
       end;
   end;
@@ -10398,10 +10423,12 @@ procedure TATSynEdit.DoPaintGutterDecor(C: TCanvas; ALine: integer; const ARect:
       end;
 
       C.Brush.Style:= bsClear;
-      C.TextOut(
+      EditorTextOut(C,
+        UTF8Decode(DecorText),
         NLeftPos,
         (ARect.Top+ARect.Bottom-Ext.cy) div 2,
-        DecorText
+        C.Font.Size,
+        Decor.Data.TextColor
         );
       C.Font.Style:= StylePrev;
       C.Brush.Style:= bsSolid;
@@ -10479,7 +10506,7 @@ begin
   end;
 
   C.Brush.Style:= bsClear;
-  C.TextOut(Pos.X, Pos.Y, FTextHint);
+  EditorTextOut(C, UTF8Decode(FTextHint), Pos.X, Pos.Y, C.Font.Size, Colors.TextHintFont);
 end;
 
 
