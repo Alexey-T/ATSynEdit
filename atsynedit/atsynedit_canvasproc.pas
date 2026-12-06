@@ -110,6 +110,42 @@ procedure CanvasLineEx(C: TCanvas;
   Color: TColor; Style: TATLineStyle;
   X1, Y1, X2, Y2: integer; AtDown: boolean);
 
+type
+  TATEditorTextOutFlag = (
+    Ascii, //text has only ASCII chars; allows faster string conversion on non-Windows
+    Ligatures //allow font ligatures (used on Windows only)
+    );
+  TATEditorTextOutFlags = set of TATEditorTextOutFlag;
+
+{
+EditorTextOut is the single point through which all text rendering on the editor canvas goes:
+normal text, hex codes of unprinted chars, gutter line numbers, gutter decor texts,
+ruler numbers, corner texts, folded-marks, text hint, etc.
+(But not minimap/micromap, and not the debug timing indicator.)
+Later it can be changed to collect its params to a list, which is flushed near the end of Paint.
+
+- AFontSize, AFontColor: applied to C.Font, if they differ from the current values.
+  Font name and font styles (bold/italic) are taken from C.Font, the caller must set them before.
+- ABackColor=clNone, ARect=nil, ADx=nil: simple transparent output, C.Brush is not touched,
+  the caller must paint the background (and set C.Brush.Style) before.
+- otherwise: opaque output (ExtTextOut with ETO_OPAQUE),
+    - ABackColor (if not clNone) is applied to C.Brush.Color,
+    - ARect (if not nil) is filled with the brush color, before painting the text,
+    - ADx (if not nil) is the array of char widths in pixels, with one item
+      per UTF-16 char of AText, at least Length(AText) items.
+}
+procedure EditorTextOut(C: TCanvas;
+  const AText: UnicodeString;
+  AX, AY: integer;
+  AFontSize: integer;
+  AFontColor: TColor;
+  ABackColor: TColor = clNone;
+  ARect: Types.PRect = nil;
+  ADx: System.PLongint = nil;
+  AFlags: TATEditorTextOutFlags = []);
+
+//immediate text output, which bypasses EditorTextOut;
+//for the editor it's used only in DoPaintTiming, which paints after the main painting is done
 procedure CanvasTextOutSimplest(C: TCanvas; X, Y: integer; const S: string);
 procedure CanvasTextOutSimplest(C: TCanvas; X, Y: integer; const S: UnicodeString);
 procedure CanvasTextOutSimplest_PChar(C: TCanvas; X, Y: integer; Buf: PChar; Len: integer); inline;
@@ -255,7 +291,7 @@ end;
 //to draw font ligatures
 function _TextOut_Windows(DC: HDC;
   X, Y: Integer;
-  Rect: PRect;
+  Rect: Types.PRect;
   const Str: UnicodeString;
   Dx: PInteger;
   AllowLigatures: boolean
@@ -286,7 +322,7 @@ end;
 {$else}
 function _TextOut_Unix(Canvas: TCanvas;
   X, Y: Integer;
-  constref Rect: PRect;
+  constref Rect: Types.PRect;
   const Str: string;
   Dx: PInteger
   ): boolean;
@@ -299,7 +335,8 @@ begin
   {$ifdef USE_CAIRO}
   if Dx=nil then
   begin
-    CanvasFillRect(Canvas, Rect^, Canvas.Brush.Color);
+    if Rect<>nil then
+      CanvasFillRect(Canvas, Rect^, Canvas.Brush.Color);
     NativeTextOut(Canvas, X, Y, Str);
     Result:= true;
   end
@@ -532,9 +569,11 @@ var
   ch: WideChar;
   iChar, j: integer;
   bColorSet: boolean;
+  NFontSize: integer;
 begin
   if AString='' then Exit;
   bColorSet:= false;
+  NFontSize:= 0;
 
   for iChar:= 1 to Length(AString) do
   begin
@@ -544,13 +583,14 @@ begin
       if not bColorSet then
       begin
         bColorSet:= true;
+        NFontSize:= C.Font.Size;
         C.Font.Color:= AColorFont;
         C.Brush.Color:= AColorBg;
         C.Brush.Style:= bsClear;
       end;
 
       if ASuperFast then
-        CanvasTextOutSimplest(C, AX, AY, HexDummyMark)
+        EditorTextOut(C, HexDummyMark, AX, AY, NFontSize, AColorFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii])
       else
       begin
         Value:= Ord(ch);
@@ -571,7 +611,7 @@ begin
           Value:= Value shr 4;
         end;
 
-        CanvasTextOutSimplest_PChar(C, AX, AY, Buf, HexLen);
+        EditorTextOut(C, UnicodeString(Buf), AX, AY, NFontSize, AColorFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
       end;
     end;
 
@@ -799,6 +839,70 @@ var
   bPartsSpaces: packed array[0..High(TATLineParts)] of boolean;
 
 
+procedure EditorTextOut(C: TCanvas;
+  const AText: UnicodeString;
+  AX, AY: integer;
+  AFontSize: integer;
+  AFontColor: TColor;
+  ABackColor: TColor;
+  ARect: Types.PRect;
+  ADx: System.PLongint;
+  AFlags: TATEditorTextOutFlags);
+var
+  bOpaque: boolean;
+  {$IF not Defined(LCLWin32)}
+  Buf: string;
+  i: integer;
+  {$endif}
+begin
+  if C.Font.Size<>AFontSize then
+    C.Font.Size:= AFontSize;
+  if C.Font.Color<>AFontColor then
+    C.Font.Color:= AFontColor;
+
+  bOpaque:= (ABackColor<>clNone) or (ARect<>nil) or (ADx<>nil);
+  if ABackColor<>clNone then
+    C.Brush.Color:= ABackColor;
+  //don't set Brush.Style here for not-opaque output, causes CudaText issue #3625
+
+  {$IF Defined(LCLWin32)}
+  if bOpaque then
+    _TextOut_Windows(C.Handle, AX, AY, ARect, AText, ADx, TATEditorTextOutFlag.Ligatures in AFlags)
+  else
+    Windows.TextOutW(C.Handle, AX, AY, PWChar(AText), Length(AText));
+  {$else}
+  if TATEditorTextOutFlag.Ascii in AFlags then
+  begin
+    Buf:= '';
+    SetLength(Buf, Length(AText));
+    for i:= 1 to Length(AText) do
+      Buf[i]:= chr(ord(AText[i]));
+  end
+  else
+    Buf:= UTF8Encode(AText);
+
+  if bOpaque then
+  begin
+    if ADx<>nil then
+    begin
+      //LCL needs Dx items per code-point, not per UTF-16 char
+      _CalcCharSizesUtf8FromWidestring(AText, ADx, Length(AText), DxUTF8);
+      ADx:= @DxUTF8.Data[0];
+    end;
+    _TextOut_Unix(C, AX, AY, ARect, Buf, ADx);
+  end
+  else
+  begin
+    {$ifdef USE_CAIRO}
+    NativeTextOut(C, AX, AY, Buf);
+    {$else}
+    LCLIntf.TextOut(C.Handle, AX, AY, PChar(Buf), Length(Buf));
+    {$endif}
+  end;
+  {$endif}
+end;
+
+
 procedure CanvasTextOut(C: TCanvas;
   APosX, APosY: integer;
   const AText: UnicodeString;
@@ -983,7 +1087,6 @@ procedure CanvasTextOut(C: TCanvas;
   //
   procedure _PaintWithoutParts;
   var
-    Buf: string;
     BufW: UnicodeString;
     DxPointer: PInteger;
   begin
@@ -1003,12 +1106,16 @@ procedure CanvasTextOut(C: TCanvas;
 
     C.Brush.Style:= cTextoutBrushStyle;
 
-    {$ifdef LCLWin32}
-    _TextOut_Windows(C.Handle, APosX, APosY+AProps.SpacingTop, nil, BufW, DxPointer, false{no ligatures});
-    {$else}
-    Buf:= BufW;
-    _TextOut_Unix(C, APosX, APosY+AProps.SpacingTop, nil, Buf, DxPointer);
-    {$endif}
+    EditorTextOut(C,
+      BufW,
+      APosX,
+      APosY+AProps.SpacingTop,
+      C.Font.Size,
+      C.Font.Color,
+      C.Brush.Color, //not clNone, to have opaque output like before
+      nil,
+      DxPointer
+      );
   end;
   //
 var
@@ -1016,26 +1123,29 @@ var
   PartRect: TRect;
   PartOffset, PixOffset1, PixOffset2: integer;
   //
-  {$ifdef LCLWin32}
-  procedure _PaintPart_Windows;
+  procedure _PaintPart(APart: PATLinePart);
   var
     BufW: UnicodeString = '';
     DxPointer: PInteger = nil;
-    bAllowLigatures: boolean;
+    Flags: TATEditorTextOutFlags = [];
     tick: QWord;
   begin
     if AProps.HasAsciiNoTabs and not ATEditorOptions.TextoutNeedsOffsets then
     begin
       BufW:= PartStr;
-      bAllowLigatures:= AProps.ShowFontLigatures;
+      Flags:= [TATEditorTextOutFlag.Ascii];
+      if AProps.ShowFontLigatures then
+        Include(Flags, TATEditorTextOutFlag.Ligatures);
       DxPointer:= nil;
     end
     else
     begin
       BufW:= SRemoveHexDisplayedChars(PartStr);
-      bAllowLigatures:=
-        AProps.ShowFontLigatures
-        and not IsStringWithUnusualWidthChars(BufW); //disable ligatures if unicode chars
+      {$ifdef LCLWin32}
+      if AProps.ShowFontLigatures
+        and not IsStringWithUnusualWidthChars(BufW) then //disable ligatures if unicode chars
+        Include(Flags, TATEditorTextOutFlag.Ligatures);
+      {$endif}
 
       if AProps.FontProportional or CanvasTextOutNeedsOffsets(C, PartStr) then
         DxPointer:= @Dx.Data[PartOffset]
@@ -1045,61 +1155,20 @@ var
 
     if ATEditorOptions.DebugTiming then
       tick:= GetTickCount64;
-    _TextOut_Windows(C.Handle,
-      APosX+PixOffset1,
-      APosY+AProps.SpacingTopEdge+AProps.SpacingTop,
-      @PartRect,
+    EditorTextOut(C,
       BufW,
-      DxPointer,
-      bAllowLigatures
-      );
-    if ATEditorOptions.DebugTiming then
-      FTickTextout+= GetTickCount64-tick;
-  end;
-  //
-  {$else}
-  procedure _PaintPart_NonWindows;
-  var
-    Buf: string = '';
-    BufW: UnicodeString = '';
-    DxPointer: PInteger = nil;
-    i: integer;
-    tick: QWord;
-  begin
-    if AProps.HasAsciiNoTabs and not ATEditorOptions.TextoutNeedsOffsets then
-    begin
-      SetLength(Buf, Length(PartStr));
-      for i:= 1 to Length(PartStr) do
-        Buf[i]:= chr(ord(PartStr[i]));
-      DxPointer:= nil;
-    end
-    else
-    begin
-      BufW:= PartStr;
-      Buf:= UTF8Encode(SRemoveHexDisplayedChars(BufW));
-
-      if AProps.FontProportional or CanvasTextOutNeedsOffsets(C, PartStr) then
-      begin
-        _CalcCharSizesUtf8FromWidestring(BufW, @Dx.Data[PartOffset], Dx.Len-PartOffset, DxUTF8);
-        DxPointer:= @DxUTF8.Data[0];
-      end
-      else
-        DxPointer:= nil;
-    end;
-
-    if ATEditorOptions.DebugTiming then
-      tick:= GetTickCount64;
-    _TextOut_Unix(C,
       APosX+PixOffset1,
       APosY+AProps.SpacingTopEdge+AProps.SpacingTop,
+      C.Font.Size,
+      APart^.ColorFont,
+      APart^.ColorBG,
       @PartRect,
-      Buf,
-      DxPointer
+      DxPointer,
+      Flags
       );
     if ATEditorOptions.DebugTiming then
       FTickTextout+= GetTickCount64-tick;
   end;
-  {$endif}
   //
 var
   NLen, NCharWidthScaled, NDeltaForItalic, iPart, i: integer;
@@ -1249,11 +1318,7 @@ begin
 
       C.Brush.Style:= cTextoutBrushStyle;
 
-      {$ifdef LCLWin32}
-      _PaintPart_Windows;
-      {$else}
-      _PaintPart_NonWindows;
-      {$endif}
+      _PaintPart(PartPtr);
 
       if not AProps.HasAsciiNoTabs then
         DoPaintHexChars(C,
@@ -1288,24 +1353,14 @@ begin
       C.Font.Style:= [];
       C.Brush.Style:= cTextoutBrushStyle;
 
-      {$IF Defined(LCLWin32)}
-      _TextOut_Windows(C.Handle,
+      EditorTextOut(C,
+        PartStr,
         APosX+PixOffset1,
         APosY+AProps.SpacingTopEdge+AProps.SpacingTop,
-        nil,
-        PartStr,
-        nil,
-        false
+        C.Font.Size,
+        AProps.ColorNormalFont,
+        C.Brush.Color //not clNone, to have opaque output like before
         );
-      {$else}
-      _TextOut_Unix(C,
-        APosX+PixOffset1,
-        APosY+AProps.SpacingTopEdge+AProps.SpacingTop,
-        nil,
-        PartStr,
-        nil
-        );
-      {$endif}
     end;
   end;
 
