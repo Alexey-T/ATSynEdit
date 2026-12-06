@@ -2518,7 +2518,17 @@ begin
           if (i mod 10 = 0) then
           begin
             Str:= IntToStr(NOutput);
-            EditorTextOut(C, UnicodeString(Str), NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, NFontSize, Colors.RulerFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
+            EditorTextOut(C,
+              UnicodeString(Str),
+              NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale,
+              NTopIndent,
+              NFontSize,
+              Colors.RulerFont,
+              clNone,
+              nil,
+              nil,
+              [TATEditorTextOutFlag.Ascii]
+              );
           end;
         end;
       TATEditorRulerNumeration.Num_1_11_21:
@@ -2527,7 +2537,17 @@ begin
           if (i mod 10 = 0) then
           begin
             Str:= IntToStr(NOutput+1{!});
-            EditorTextOut(C, UnicodeString(Str), NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, NFontSize, Colors.RulerFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
+            EditorTextOut(C,
+              UnicodeString(Str),
+              NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale,
+              NTopIndent,
+              NFontSize,
+              Colors.RulerFont,
+              clNone,
+              nil,
+              nil,
+              [TATEditorTextOutFlag.Ascii]
+              );
           end;
         end;
       TATEditorRulerNumeration.Num_1_10_20:
@@ -2536,7 +2556,17 @@ begin
           if (NOutput=1) or (NOutput mod 10 = 0) then
           begin
             Str:= IntToStr(NOutput);
-            EditorTextOut(C, UnicodeString(Str), NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale, NTopIndent, NFontSize, Colors.RulerFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
+            EditorTextOut(C,
+              UnicodeString(Str),
+              NCoordX - NCharWidthScaled*Length(Str) div 2 div ATEditorCharXScale,
+              NTopIndent,
+              NFontSize,
+              Colors.RulerFont,
+              clNone,
+              nil,
+              nil,
+              [TATEditorTextOutFlag.Ascii]
+              );
           end;
         end;
     end;
@@ -3915,7 +3945,13 @@ begin
   begin
     C.Font.Color:= clRed;
     C.Brush.Color:= clWhite;
-    EditorTextOut(C, UTF8Decode(EditorParserExceptionMessage), 4, 4, C.Font.Size, clRed);
+    EditorTextOut(C,
+      UTF8Decode(EditorParserExceptionMessage),
+      4,
+      4,
+      C.Font.Size,
+      clRed
+      );
   end;
 end;
 
@@ -4529,7 +4565,13 @@ begin
     begin
       //some bug in making parts! to fix!
       //raise Exception.Create('Program bug in text renderer, report to author!');
-      EditorTextOut(C, 'Program bug in text renderer, report to author!', CurrPointText.X, CurrPointText.Y, C.Font.Size, clRed);
+      EditorTextOut(C,
+        'Program bug in text renderer, report to author!',
+        CurrPointText.X,
+        CurrPointText.Y,
+        C.Font.Size,
+        clRed
+        );
       Exit;
     end;
 
@@ -8933,7 +8975,13 @@ begin
       NCoordY:= ACaret.CoordY;
       if FSpacingBottom<0 then
         Inc(NCoordY, FSpacingBottom);
-      EditorTextOut(C, UnicodeString(ACaret.CharAtCaret), NCoordX, NCoordY, C.Font.Size, ACaret.CharColor);
+      EditorTextOut(C,
+        UnicodeString(ACaret.CharAtCaret),
+        NCoordX,
+        NCoordY,
+        C.Font.Size,
+        ACaret.CharColor
+        );
     end;
   end;
 end;
@@ -10506,7 +10554,13 @@ begin
   end;
 
   C.Brush.Style:= bsClear;
-  EditorTextOut(C, UTF8Decode(FTextHint), Pos.X, Pos.Y, C.Font.Size, Colors.TextHintFont);
+  EditorTextOut(C,
+    UTF8Decode(FTextHint),
+    Pos.X,
+    Pos.Y,
+    C.Font.Size,
+    Colors.TextHintFont
+    );
 end;
 
 

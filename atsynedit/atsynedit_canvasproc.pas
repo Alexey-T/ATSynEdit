@@ -590,7 +590,17 @@ begin
       end;
 
       if ASuperFast then
-        EditorTextOut(C, HexDummyMark, AX, AY, NFontSize, AColorFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii])
+        EditorTextOut(C,
+          HexDummyMark,
+          AX,
+          AY,
+          NFontSize,
+          AColorFont,
+          clNone,
+          nil,
+          nil,
+          [TATEditorTextOutFlag.Ascii]
+          )
       else
       begin
         Value:= Ord(ch);
@@ -611,7 +621,17 @@ begin
           Value:= Value shr 4;
         end;
 
-        EditorTextOut(C, UnicodeString(Buf), AX, AY, NFontSize, AColorFont, clNone, nil, nil, [TATEditorTextOutFlag.Ascii]);
+        EditorTextOut(C,
+          UnicodeString(Buf),
+          AX,
+          AY,
+          NFontSize,
+          AColorFont,
+          clNone,
+          nil,
+          nil,
+          [TATEditorTextOutFlag.Ascii]
+          );
       end;
     end;
 
