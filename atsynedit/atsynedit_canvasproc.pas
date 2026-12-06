@@ -554,18 +554,14 @@ procedure DoPaintHexChars(C: TCanvas;
   const AString: atString;
   ADx: PIntegerArray;
   AX, AY: integer;
-  const ACharSize: TATEditorCharSize;
   AColorFont,
   AColorBg: TColor;
   ASuperFast: boolean);
 const
-  HexDigits: array[0..15] of char = '0123456789ABCDEF';
-  HexDummyMark = '?';
-  Buf2: array[0..3] of char = 'x??'#0; //2 hex digits, trailing 0
-  Buf4: array[0..5] of char = 'x????'#0; //4 hex digits, trailing 0
+  HexDigits: array[0..15] of WideChar = '0123456789ABCDEF';
 var
-  Buf: PChar;
-  Value, HexLen: integer;
+  BufStr: UnicodeString;
+  NValue, NHexLen: integer;
   ch: WideChar;
   iChar, j: integer;
   bColorSet: boolean;
@@ -591,7 +587,7 @@ begin
 
       if ASuperFast then
         EditorTextOut(C,
-          HexDummyMark,
+          UnicodeString('?'),
           AX,
           AY,
           NFontSize,
@@ -603,26 +599,23 @@ begin
           )
       else
       begin
-        Value:= Ord(ch);
-        if Value>$FF then
-        begin
-          HexLen:= 5;
-          Buf:= @Buf4;
-        end
+        NValue:= Ord(ch);
+        if NValue>$FF then
+          BufStr:= 'x????'
         else
-        begin
-          HexLen:= 3;
-          Buf:= @Buf2;
-        end;
+          BufStr:= 'x??';
 
-        for j:= 1 to HexLen-1 do
+        UniqueString(BufStr);
+        NHexLen:= Length(BufStr);
+
+        for j:= 0 to NHexLen-2 do
         begin
-          Buf[HexLen-j]:= HexDigits[Value and 15];
-          Value:= Value shr 4;
+          BufStr[NHexLen-j]:= HexDigits[NValue and 15];
+          NValue:= NValue shr 4;
         end;
 
         EditorTextOut(C,
-          UnicodeString(Buf),
+          BufStr,
           AX,
           AY,
           NFontSize,
@@ -1244,7 +1237,6 @@ begin
         @Dx.Data[0],
         APosX,
         APosY,
-        AProps.CharSize,
         AProps.ColorUnprintedHexFont,
         C.Brush.Color,
         AProps.SuperFast
@@ -1346,7 +1338,6 @@ begin
           @Dx.Data[PartOffset],
           APosX+PixOffset1,
           APosY+AProps.SpacingTopEdge+AProps.SpacingTop,
-          AProps.CharSize,
           AProps.ColorUnprintedHexFont,
           PartPtr^.ColorBG,
           AProps.SuperFast
