@@ -85,11 +85,16 @@ var
   Line1, Line2: integer;
   iLine, i, j: integer;
 begin
+  Strs:= Strings;
   RngOuter:= Fold.ItemPtr(ARangeIndex);
+
+  if not Strs.IsIndexValid(RngOuter^.Y) then exit;
+  if not Strs.IsIndexValid(RngOuter^.Y2) then
+    RngOuter^.Y2:= Strs.Count-1;
+
   RngOuter^.Folded:= false;
   FWrapUpdateNeeded:= true;
   //2026.09: hidden-lines map is changed: WrapInfo must be fully recalculated
-  Strs:= Strings;
   Strs.WrapStructInvalidate;
   RangeIndexes:= FFold.FindRanges(ARangeIndex, true{OnlyFolded}, true{TopLevel});
 
@@ -113,7 +118,6 @@ begin
     if not Checks[i] then
     begin
       iLine:= i+Line1;
-      if not Strs.IsIndexValid(iLine) then Break;
       Strs.LinesHidden[iLine, FEditorIndex]:= false;
       Strs.LinesFoldFrom[iLine, FEditorIndex]:= 0;
     end;
