@@ -113,6 +113,7 @@ begin
     if not Checks[i] then
     begin
       iLine:= i+Line1;
+      if not Strs.IsIndexValid(iLine) then Break;
       Strs.LinesHidden[iLine, FEditorIndex]:= false;
       Strs.LinesFoldFrom[iLine, FEditorIndex]:= 0;
     end;
@@ -121,6 +122,7 @@ begin
   for i:= 0 to High(RangeIndexes) do
   begin
     Rng:= Fold.ItemPtr(RangeIndexes[i]);
+    if not Strs.IsIndexValid(Rng^.Y) then Break;
     Strs.LinesHidden[Rng^.Y, FEditorIndex]:= false;
   end;
 end;
@@ -184,7 +186,10 @@ var
 begin
   St:= Strings;
   for i:= ALineFrom to ALineTo do
+  begin
+    if not St.IsIndexValid(i) then Break;
     St.LinesHidden[i, FEditorIndex]:= true;
+  end;
 end;
 
 procedure TATSynEdit.DoUnfoldLine(ALine: integer);
