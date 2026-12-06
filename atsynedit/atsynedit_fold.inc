@@ -134,6 +134,11 @@ var
 begin
   St:= Strings;
   Range:= Fold.ItemPtr(ARangeIndex);
+
+  if not St.IsIndexValid(Range^.Y) then exit;
+  if not St.IsIndexValid(Range^.Y2) then
+    Range^.Y2:= St.Count-1;
+
   Range^.Folded:= true;
   FWrapUpdateNeeded:= true;
   St.WrapStructInvalidate; //2026.09: hidden-lines map is changed: WrapInfo must be fully recalculated
