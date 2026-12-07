@@ -886,6 +886,7 @@ type
     FGutterBandSeparator: integer;
     FGutterBandEmpty: integer;
     FGutterBandDecor: integer;
+    FGutterCoords: array of record RectLine: TRect; WrapIndex: integer; end;
     FColorFont: TColor;
     FColorBG: TColor;
     FColorGutterBG: TColor;
@@ -1369,6 +1370,7 @@ type
     //paint
     procedure PaintEx(ALineNumber: integer);
     procedure DoPaint(ALineFrom: integer);
+    procedure DoPaintNiceScroll(C: TCanvas);
     procedure DoPaintBorders(C: TCanvas);
     procedure DoPaintBorder(C: TCanvas; AColor: TColor; ABorderWidth: integer; ABorderRounded: boolean);
     procedure DoPaintAll(C: TCanvas; ALineFrom: integer);
@@ -1384,12 +1386,12 @@ type
       var AScrollHorz: TATEditorScrollInfo;
       const AWrapIndex: integer;
       var ATempParts: TATLineParts);
+    procedure DoPaintGutter(C: TCanvas);
     procedure DoPaintGutterOfLine(C: TCanvas;
       ARect: TRect;
       const ACharSize: TATEditorCharSize;
       AWrapIndex, AFoldRangeWithCaret: integer);
     procedure DoPaintGutterBookmarkStdIcon(C: TCanvas; ARect: TRect);
-    procedure DoPaintNiceScroll(C: TCanvas);
     procedure DoPaintGutterNumber(C: TCanvas; ALineIndex, ACoordTop: integer; ABand: TATGutterItem);
     procedure DoPaintMarginLineTo(C: TCanvas; AX: Int64; AWidth: integer; AColor: TColor);
     procedure DoPaintRuler(C: TCanvas);
@@ -1399,7 +1401,6 @@ type
     procedure DoPaintText(C: TCanvas;
       const ARect: TRect;
       const ACharSize: TATEditorCharSize;
-      AWithGutter: boolean;
       var AScrollHorz, AScrollVert: TATEditorScrollInfo;
       AWrapIndex: integer);
     procedure DoPaintTextFragment(C: TCanvas;
@@ -3840,7 +3841,7 @@ end;
 
 procedure TATSynEdit.DoPaintMain(C: TCanvas; ALineFrom: integer);
 var
-  NWrapIndex, NWrapIndexDummy: integer;
+  NWrapIndex, NWrapIndexDummy, i: integer;
   bRulerHandled: boolean;
 begin
   CanvasFillRect(C, Rect(0, 0, Width, Height), FColorBG); //avoid FClientW here to fill entire area
@@ -3880,8 +3881,19 @@ begin
   if Assigned(FOnDrawEditorBefore) then
     FOnDrawEditorBefore(Self, C, FRectMain);
 
+  if FOptGutterVisible then
+  begin
+    SetLength(FGutterCoords, GetVisibleLines+1);
+    for i:= 0 to High(FGutterCoords) do
+      FGutterCoords[i].WrapIndex:= -1;
+  end
+  else
+    FGutterCoords:= nil;
+
   UpdateLinksAttribs(ALineFrom);
-  DoPaintText(C, FRectMain, FCharSize, FOptGutterVisible, FScrollHorz, FScrollVert, NWrapIndex);
+  DoPaintText(C, FRectMain, FCharSize, FScrollHorz, FScrollVert, NWrapIndex);
+  if FOptGutterVisible then
+    DoPaintGutter(C);
   DoPaintMargins(C);
   DoPaintNiceScroll(C);
 
@@ -4109,7 +4121,6 @@ end;
 procedure TATSynEdit.DoPaintText(C: TCanvas;
   const ARect: TRect;
   const ACharSize: TATEditorCharSize;
-  AWithGutter: boolean;
   var AScrollHorz, AScrollVert: TATEditorScrollInfo;
   AWrapIndex: integer);
 var
@@ -4117,7 +4128,7 @@ var
   GapItem: TATGapItem;
   GutterItem: TATGutterItem;
   WrapItem: TATWrapItem;
-  NLineCount, NFoldRangeWithCaret, NGapIndexTop, NGapIndexCurrent, NGapTopCoord: integer;
+  NLineCount, NGapIndexTop, NGapIndexCurrent, NGapTopCoord, NGutterIndex: integer;
 begin
   //wrap turned off can cause bad scrollpos, fix it
   with AScrollVert do
@@ -4127,47 +4138,6 @@ begin
 
   if Assigned(FFoldedMarkList) then
     FFoldedMarkList.Clear;
-
-  if AWithGutter then
-  begin
-    FColorOfStates[TATLineState.None]:= -1;
-    FColorOfStates[TATLineState.Changed]:= Colors.StateChanged;
-    FColorOfStates[TATLineState.Added]:= Colors.StateAdded;
-    FColorOfStates[TATLineState.Saved]:= Colors.StateSaved;
-
-    CanvasFillRect(C, FRectGutter, FColorGutterBG);
-
-    //paint some bands, for full height coloring
-    GutterItem:= FGutter[FGutterBandFolding];
-    if GutterItem.Visible then
-      DoPaintGutterBandBG(C,
-        FColorGutterFoldBG,
-        GutterItem.Left,
-        -1,
-        GutterItem.Right,
-        -1,
-        true);
-
-    GutterItem:= FGutter[FGutterBandSeparator];
-    if GutterItem.Visible then
-      DoPaintGutterBandBG(C,
-        Colors.GutterSeparatorBG,
-        GutterItem.Left,
-        -1,
-        GutterItem.Right,
-        -1,
-        true);
-
-    GutterItem:= FGutter[FGutterBandEmpty];
-    if GutterItem.Visible then
-      DoPaintGutterBandBG(C,
-        FColorBG,
-        GutterItem.Left,
-        -1,
-        GutterItem.Right,
-        -1,
-        true);
-  end;
 
   if (FTextHint<>'') then
   begin
@@ -4183,15 +4153,12 @@ begin
   AScrollHorz.NMax:= 1;
   {$endif}
 
+  NGutterIndex:= 0;
+
   RectLine.Left:= ARect.Left;
   RectLine.Right:= ARect.Right;
   RectLine.Top:= 0;
   RectLine.Bottom:= ARect.Top;
-
-  if AWithGutter then
-    NFoldRangeWithCaret:= DoCalcFoldDeepestRangeContainingCaret
-  else
-    NFoldRangeWithCaret:= -1;
 
   DoEventBeforeCalcHilite(true);
   try
@@ -4282,13 +4249,12 @@ begin
       NGapIndexCurrent:= Gaps.Find(WrapItem.NLineIndex, NGapIndexCurrent+1);
     until NGapIndexCurrent<0;
 
-    if AWithGutter then
-      DoPaintGutterOfLine(C,
-        RectLine,
-        ACharSize,
-        AWrapIndex,
-        NFoldRangeWithCaret
-        );
+    if NGutterIndex<=High(FGutterCoords) then
+    begin
+      FGutterCoords[NGutterIndex].WrapIndex:= AWrapIndex;
+      FGutterCoords[NGutterIndex].RectLine:= RectLine;
+      Inc(NGutterIndex);
+    end;
 
     //update LineBottom as index of last painted line
     FLineBottom:= WrapItem.NLineIndex;
@@ -9300,6 +9266,65 @@ begin
       FMouseNiceScrollPos.Y - NBitmapSize div 2,
       ATEditorBitmaps.BitmapNiceScroll);
 end;
+
+
+procedure TATSynEdit.DoPaintGutter(C: TCanvas);
+var
+  GutterItem: TATGutterItem;
+  NFoldRangeWithCaret, iItem: integer;
+begin
+  NFoldRangeWithCaret:= DoCalcFoldDeepestRangeContainingCaret;
+
+  FColorOfStates[TATLineState.None]:= -1;
+  FColorOfStates[TATLineState.Changed]:= Colors.StateChanged;
+  FColorOfStates[TATLineState.Added]:= Colors.StateAdded;
+  FColorOfStates[TATLineState.Saved]:= Colors.StateSaved;
+
+  CanvasFillRect(C, FRectGutter, FColorGutterBG);
+
+  //paint some bands, for full height coloring
+  GutterItem:= FGutter[FGutterBandFolding];
+  if GutterItem.Visible then
+    DoPaintGutterBandBG(C,
+      FColorGutterFoldBG,
+      GutterItem.Left,
+      -1,
+      GutterItem.Right,
+      -1,
+      true);
+
+  GutterItem:= FGutter[FGutterBandSeparator];
+  if GutterItem.Visible then
+    DoPaintGutterBandBG(C,
+      Colors.GutterSeparatorBG,
+      GutterItem.Left,
+      -1,
+      GutterItem.Right,
+      -1,
+      true);
+
+  GutterItem:= FGutter[FGutterBandEmpty];
+  if GutterItem.Visible then
+    DoPaintGutterBandBG(C,
+      FColorBG,
+      GutterItem.Left,
+      -1,
+      GutterItem.Right,
+      -1,
+      true);
+
+  for iItem:= 0 to High(FGutterCoords) do
+  begin
+    if FGutterCoords[iItem].WrapIndex<0 then Break;
+    DoPaintGutterOfLine(C,
+      FGutterCoords[iItem].RectLine,
+      FCharSize,
+      FGutterCoords[iItem].WrapIndex,
+      NFoldRangeWithCaret
+      );
+  end;
+end;
+
 
 procedure TATSynEdit.DoPaintGutterNumber(C: TCanvas; ALineIndex, ACoordTop: integer; ABand: TATGutterItem);
   //
