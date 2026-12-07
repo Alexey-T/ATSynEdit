@@ -127,7 +127,7 @@ type
     function MessageText(AMaxCount: integer): string;
     function MessageLineIndexer(AMaxCount: integer): string;
     procedure UpdateLineIndexer;
-    procedure Update(AChange: TATLineChangeKind; ALineIndex, AItemCount: integer);
+    procedure Update(AChange: TATLineChangeKind; ALineIndex, AItemCount, ALineCount: integer);
     property HasTagPersist: boolean read FHasTagPersist;
     property HasStaples: boolean read FHasStaples;
     procedure BackupPersistentRanges;
@@ -899,9 +899,10 @@ begin
   end;
 end;
 
-procedure TATFoldRanges.Update(AChange: TATLineChangeKind; ALineIndex, AItemCount: integer);
+procedure TATFoldRanges.Update(AChange: TATLineChangeKind; ALineIndex, AItemCount, ALineCount: integer);
 var
   Rng: PATFoldRange;
+  bDeleted: boolean;
   i: integer;
 begin
   case AChange of
@@ -909,6 +910,7 @@ begin
       for i:= FList.Count-1 downto 0 do
         begin
           Rng:= FList.ItemPtr(i);
+          bDeleted:= false;
 
           if Rng^.Y>=ALineIndex+AItemCount then
           begin
@@ -919,7 +921,10 @@ begin
           if Rng^.Y>=ALineIndex then
           begin
             if Rng^.Y2<=ALineIndex+AItemCount then
-              FList.Delete(i)
+            begin
+              FList.Delete(i);
+              bDeleted:= true;
+            end
             else
             begin
               Rng^.Y:= Max(Rng^.Y-AItemCount, ALineIndex);
@@ -930,6 +935,15 @@ begin
           if Rng^.Y2>=ALineIndex then
           begin
             Rng^.Y2:= ALineIndex;
+          end;
+
+          if not bDeleted then
+          begin
+            if Rng^.Y>=ALineCount then
+              FList.Delete(i)
+            else
+            if Rng^.Y2>=ALineCount then
+              Rng^.Y2:= ALineCount-1;
           end;
         end;
 

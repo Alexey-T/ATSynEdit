@@ -216,7 +216,7 @@ type
   TATStringsSetMarkers = procedure(const AMarkers: TATMarkerMarkerArray) of object;
   TATStringsSetAttribs = procedure(const AMarkers: TATMarkerAttribArray) of object;
   TATStringsChangeLogEvent = procedure(Sender: TObject; ALine: SizeInt) of object;
-  TATStringsChangeExEvent = procedure(Sender: TObject; AChange: TATLineChangeKind; ALine, AItemCount: SizeInt) of object;
+  TATStringsChangeExEvent = procedure(Sender: TObject; AChange: TATLineChangeKind; ALine, AItemCount, ALineCount: SizeInt) of object;
   TATStringsChangeBlockEvent = procedure(Sender: TObject; const AStartPos, AEndPos: TPoint; 
                                  AChange: TATBlockChangeKind; ABlock: TStringList) of object;
   TATStringsUndoBeforeEvent = procedure(Sender: TObject; AX, AY: SizeInt; var ABlockEvent: boolean) of object;
@@ -4774,6 +4774,8 @@ begin
 end;
 
 procedure TATStrings.DoEventChange(AChange: TATLineChangeKind; ALineIndex, AItemCount: SizeInt);
+var
+  NNewLineCount: SizeInt;
 begin
   if not FEnabledChangeEvents then exit;
 
@@ -4812,10 +4814,15 @@ begin
   if Assigned(FGutterDecor2) then
     FGutterDecor2.Update(AChange, ALineIndex, AItemCount, Count);
 
+  if AChange=TATLineChangeKind.Deleted then
+    NNewLineCount:= Max(0, Count-AItemCount)
+  else
+    NNewLineCount:= -1;
+
   if Assigned(FOnChangeEx) then
-    FOnChangeEx(Self, AChange, ALineIndex, AItemCount);
+    FOnChangeEx(Self, AChange, ALineIndex, AItemCount, NNewLineCount);
   if Assigned(FOnChangeEx2) then
-    FOnChangeEx2(Self, AChange, ALineIndex, AItemCount);
+    FOnChangeEx2(Self, AChange, ALineIndex, AItemCount, NNewLineCount);
 end;
 
 procedure TATStrings.ClearSeparators;

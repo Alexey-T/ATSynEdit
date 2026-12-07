@@ -1767,7 +1767,7 @@ type
     property RedoCount: integer read GetRedoCount;
     property UndoAsString: string read GetUndoAsString write SetUndoAsString;
     property RedoAsString: string read GetRedoAsString write SetRedoAsString;
-    procedure DoStringsOnChangeEx(Sender: TObject; AChange: TATLineChangeKind; ALine, AItemCount: SizeInt);
+    procedure DoStringsOnChangeEx(Sender: TObject; AChange: TATLineChangeKind; ALine, AItemCount, ALineCount: SizeInt);
     procedure ActionAddJumpToUndo(ANewCaretPos: TPoint);
     property Text: UnicodeString read GetText write SetText;
     property SelRect: TRect read FSelRect;
@@ -11257,7 +11257,7 @@ begin
     FAdapterHilite.OnEditorIdle(Self);
 end;
 
-procedure TATSynEdit.DoStringsOnChangeEx(Sender: TObject; AChange: TATLineChangeKind; ALine, AItemCount: SizeInt);
+procedure TATSynEdit.DoStringsOnChangeEx(Sender: TObject; AChange: TATLineChangeKind; ALine, AItemCount, ALineCount: SizeInt);
 //we are called inside BeginEditing/EndEditing - just remember top edited line
 var
   St: TATStrings;
@@ -11266,7 +11266,7 @@ begin
 
   if Fold.Count>0 then
   begin
-    Fold.Update(AChange, ALine, AItemCount);
+    Fold.Update(AChange, ALine, AItemCount, ALineCount);
     Fold.ClearLineIndexer(St.Count, true);
     Fold.UpdateLineIndexer;
   end;
