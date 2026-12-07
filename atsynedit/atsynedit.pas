@@ -4161,105 +4161,105 @@ begin
 
   DoEventBeforeCalcHilite(true);
   try
-   repeat
-    RectLine.Top:= RectLine.Bottom;
-    RectLine.Bottom:= RectLine.Top+ACharSize.Y;
-    if RectLine.Top>ARect.Bottom then Break;
-
-    if not FWrapInfo.IsIndexValid(AWrapIndex) then
-    begin
-      //paint end-of-file arrow
-      if AWrapIndex>=0 then
-        if OptUnprintedVisible and OptUnprintedEof then
-          if OptUnprintedEndsDetails then
-            DoPaintUnprintedSymbols(C,
-              TATLineEndsSymbols.EOF,
-              ARect.Left,
-              RectLine.Top,
-              ACharSize,
-              Colors.UnprintedFont,
-              Colors.UnprintedBG)
-          else
-            CanvasArrowHorz(C,
-              RectLine,
-              Colors.UnprintedFont,
-              ATEditorOptions.UnprintedEofArrowLength*ACharSize.XScaled div ATEditorCharXScale div 100,
-              false,
-              ATEditorOptions.UnprintedTabPointerScale);
-      Break;
-    end;
-
-    WrapItem:= FWrapInfo[AWrapIndex];
-    GapItem:= nil;
-    NGapIndexTop:= -1;
-    NGapIndexCurrent:= -1;
-
-    //consider gap before 1st line
-    if (AWrapIndex=0) and AScrollVert.TopGapVisible and (Gaps.Count>0) then
-    begin
-      NGapIndexTop:= Gaps.Find(-1, 0);
-      Inc(RectLine.Bottom,
-          GapsSizeForLine(-1));
-    end;
-
-    //consider gap(s) for this line
-    if WrapItem.NFinal=TATWrapItemFinal.Final then
-    begin
-      NGapIndexCurrent:= Gaps.Find(WrapItem.NLineIndex, 0);
-      Inc(RectLine.Bottom,
-          GapsSizeForLine(WrapItem.NLineIndex));
-    end;
-
-    //paint gap before 1st line
-    if NGapIndexTop>=0 then
     repeat
-      GapItem:= Gaps[NGapIndexTop];
-      DoPaintGap(C,
-        Rect(
-          RectLine.Left,
-          RectLine.Top,
-          RectLine.Right,
-          RectLine.Top+GapItem.Size),
-        GapItem);
-      Inc(RectLine.Top, GapItem.Size);
-      NGapIndexTop:= Gaps.Find(-1, NGapIndexTop+1);
-    until NGapIndexTop<0;
+      RectLine.Top:= RectLine.Bottom;
+      RectLine.Bottom:= RectLine.Top+ACharSize.Y;
+      if RectLine.Top>ARect.Bottom then Break;
 
-    DoPaintLine(C,
-      RectLine,
-      ACharSize,
-      AScrollHorz,
-      AWrapIndex,
-      FParts);
+      if not FWrapInfo.IsIndexValid(AWrapIndex) then
+      begin
+        //paint end-of-file arrow
+        if AWrapIndex>=0 then
+          if OptUnprintedVisible and OptUnprintedEof then
+            if OptUnprintedEndsDetails then
+              DoPaintUnprintedSymbols(C,
+                TATLineEndsSymbols.EOF,
+                ARect.Left,
+                RectLine.Top,
+                ACharSize,
+                Colors.UnprintedFont,
+                Colors.UnprintedBG)
+            else
+              CanvasArrowHorz(C,
+                RectLine,
+                Colors.UnprintedFont,
+                ATEditorOptions.UnprintedEofArrowLength*ACharSize.XScaled div ATEditorCharXScale div 100,
+                false,
+                ATEditorOptions.UnprintedTabPointerScale);
+        Break;
+      end;
 
-    //paint gap(s) after line
-    NGapTopCoord:= RectLine.Top+ACharSize.Y;
-    if NGapIndexCurrent>=0 then
-    repeat
-      GapItem:= Gaps[NGapIndexCurrent];
-      DoPaintGap(C,
-        Rect(
-          RectLine.Left,
-          NGapTopCoord,
-          RectLine.Right,
-          NGapTopCoord+GapItem.Size),
-        GapItem);
-      Inc(NGapTopCoord, GapItem.Size);
-      NGapIndexCurrent:= Gaps.Find(WrapItem.NLineIndex, NGapIndexCurrent+1);
-    until NGapIndexCurrent<0;
+      WrapItem:= FWrapInfo[AWrapIndex];
+      GapItem:= nil;
+      NGapIndexTop:= -1;
+      NGapIndexCurrent:= -1;
 
-    if NGutterCoordIndex<=High(FGutterCoords) then
-    begin
-      FGutterCoords[NGutterCoordIndex].WrapIndex:= AWrapIndex;
-      FGutterCoords[NGutterCoordIndex].RectLine:= RectLine;
-      Inc(NGutterCoordIndex);
-    end;
+      //consider gap before 1st line
+      if (AWrapIndex=0) and AScrollVert.TopGapVisible and (Gaps.Count>0) then
+      begin
+        NGapIndexTop:= Gaps.Find(-1, 0);
+        Inc(RectLine.Bottom,
+            GapsSizeForLine(-1));
+      end;
 
-    //update LineBottom as index of last painted line
-    FLineBottom:= WrapItem.NLineIndex;
+      //consider gap(s) for this line
+      if WrapItem.NFinal=TATWrapItemFinal.Final then
+      begin
+        NGapIndexCurrent:= Gaps.Find(WrapItem.NLineIndex, 0);
+        Inc(RectLine.Bottom,
+            GapsSizeForLine(WrapItem.NLineIndex));
+      end;
 
-    Inc(AWrapIndex);
-   until false;
+      //paint gap before 1st line
+      if NGapIndexTop>=0 then
+      repeat
+        GapItem:= Gaps[NGapIndexTop];
+        DoPaintGap(C,
+          Rect(
+            RectLine.Left,
+            RectLine.Top,
+            RectLine.Right,
+            RectLine.Top+GapItem.Size),
+          GapItem);
+        Inc(RectLine.Top, GapItem.Size);
+        NGapIndexTop:= Gaps.Find(-1, NGapIndexTop+1);
+      until NGapIndexTop<0;
+
+      DoPaintLine(C,
+        RectLine,
+        ACharSize,
+        AScrollHorz,
+        AWrapIndex,
+        FParts);
+
+      //paint gap(s) after line
+      NGapTopCoord:= RectLine.Top+ACharSize.Y;
+      if NGapIndexCurrent>=0 then
+      repeat
+        GapItem:= Gaps[NGapIndexCurrent];
+        DoPaintGap(C,
+          Rect(
+            RectLine.Left,
+            NGapTopCoord,
+            RectLine.Right,
+            NGapTopCoord+GapItem.Size),
+          GapItem);
+        Inc(NGapTopCoord, GapItem.Size);
+        NGapIndexCurrent:= Gaps.Find(WrapItem.NLineIndex, NGapIndexCurrent+1);
+      until NGapIndexCurrent<0;
+
+      if NGutterCoordIndex<=High(FGutterCoords) then
+      begin
+        FGutterCoords[NGutterCoordIndex].WrapIndex:= AWrapIndex;
+        FGutterCoords[NGutterCoordIndex].RectLine:= RectLine;
+        Inc(NGutterCoordIndex);
+      end;
+
+      //update LineBottom as index of last painted line
+      FLineBottom:= WrapItem.NLineIndex;
+
+      Inc(AWrapIndex);
+    until false;
   finally
     DoEventAfterCalcHilite(true);
   end;
