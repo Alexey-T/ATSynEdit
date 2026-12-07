@@ -3722,9 +3722,9 @@ procedure TATSynEdit.DoPaintCornerText_RightBottom(C: TCanvas;
 var
   Sep: TATStringSeparator;
   TextSize: Types.TSize;
+  TextSizeArray: array of Types.TSize;
   SItem: string;
-  NTop: integer;
-  bOneLine: boolean;
+  NTop, NTextSizeIndex: integer;
 begin
   if (AText='') or (AColorFont=clNone) then exit;
 
@@ -3742,21 +3742,32 @@ begin
   //background is painted by CanvasFillRect, text is painted transparently
   C.Brush.Style:= bsClear;
 
-  bOneLine:= Pos(#10, AText)=0;
+  SetLength(TextSizeArray, SFindCharCount(AText, #10)+1);
 
   Sep.Init(AText, #10);
   NTop:= ClientHeight;
+  NTextSizeIndex:= 0;
   while Sep.GetItemStr(SItem) do
   begin
     TextSize:= C.TextExtent(SItem);
+    if NTextSizeIndex<=High(TextSizeArray) then
+    begin
+      TextSizeArray[NTextSizeIndex]:= TextSize;
+      Inc(NTextSizeIndex);
+    end;
     Dec(NTop, TextSize.cy);
   end;
 
   Sep.Init(AText, #10);
+  NTextSizeIndex:= 0;
   while Sep.GetItemStr(SItem) do
   begin
-    if not bOneLine then
-      TextSize:= C.TextExtent(SItem);
+    if NTextSizeIndex<=High(TextSizeArray) then
+    begin
+      TextSize:= TextSizeArray[NTextSizeIndex];
+      Inc(NTextSizeIndex);
+    end;
+
     if AColorBack<>clNone then
       CanvasFillRect(C,
         Rect(ClientWidth-TextSize.cx, NTop, ClientWidth, NTop+TextSize.cy),
@@ -3768,6 +3779,7 @@ begin
       C.Font.Size,
       AColorFont
       );
+
     if AColorBorder<>clNone then
     begin
       C.Pen.Color:= AColorBorder;
@@ -3778,6 +3790,7 @@ begin
         NTop+TextSize.cy
         );
     end;
+
     Inc(NTop, TextSize.cy);
   end;
   C.Brush.Style:= bsSolid;
