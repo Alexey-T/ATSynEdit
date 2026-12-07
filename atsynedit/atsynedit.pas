@@ -3768,7 +3768,7 @@ begin
       Inc(NTextSizeIndex);
     end;
 
-    if TextSize.cy>0 then
+    if (TextSize.cx>0) and (TextSize.cy>0) then
     begin
       if AColorBack<>clNone then
         CanvasFillRect(C,
@@ -3793,9 +3793,9 @@ begin
           NTop+TextSize.cy
           );
       end;
-    end;
 
-    Inc(NTop, TextSize.cy);
+      Inc(NTop, TextSize.cy);
+    end;
   end;
   C.Brush.Style:= bsSolid;
 end;
