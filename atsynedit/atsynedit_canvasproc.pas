@@ -190,6 +190,20 @@ type
     procedure Clear;
   end;
 
+  { TATTextOutDrawEvent }
+
+  //one postponed call of TATSynEditDrawLineEvent
+  TATTextOutDrawEvent = record
+    Event: TATSynEditDrawLineEvent;
+    Sender: TObject;
+    LineIndex: integer;
+    X, Y: integer;
+    Text: atString;
+    CharSize: TATEditorCharSize;
+    ExtentIndex: integer; //index in TATTextOutStorage.FEventExtents of the first item
+    ExtentLen: integer;
+  end;
+
   { TATTextOutStorage }
 
   //hashed list of batches; key is (FontName, FontSize, FontColor, FontStyles)
@@ -205,11 +219,18 @@ type
     FBatchCount: integer;
     FBuckets: array[0..cBucketCount-1] of integer;
     FLastBatch: TATTextOutBatch;
+    FEvents: array of TATTextOutDrawEvent;
+    FEventCount: integer;
+    FEventExtents: array of Int64; //extents of all postponed events, one after another
+    FEventExtentCount: integer;
+    FEventExtentTemp: TATIntFixedArray; //it is a field, to alloc 32Kb not in stack
     function GetBatch(AIndex: integer): TATTextOutBatch;
     function FindOrAddBatch(const AFontName: string; AFontSize: integer;
       AFontColor: TColor; AFontStyles: TFontStyles): TATTextOutBatch;
     procedure FreeBatches;
     procedure RenderBatch(C: TCanvas; ABatch: TATTextOutBatch);
+    procedure RenderBatches(C: TCanvas);
+    procedure CallDrawEvents(C: TCanvas);
   public
     constructor Create;
     destructor Destroy; override;
@@ -224,8 +245,15 @@ type
     procedure Add(C: TCanvas; const AText: UnicodeString; AX, AY: integer;
       AFontSize: integer; AFontColor: TColor;
       ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+    //Postpones the call of line drawing event (TATSynEdit.OnDrawLine) until Flush.
+    //The event handler can paint over the text of its line, so it must be called
+    //after the text is painted. AExtent is copied.
+    procedure AddDrawEvent(AEvent: TATSynEditDrawLineEvent; ASender: TObject;
+      ALineIndex: integer; AX, AY: integer; const AText: atString;
+      const ACharSize: TATEditorCharSize; constref AExtent: TATIntFixedArray);
     //Paints all collected text-outs, batch by batch (so font props are changed once per batch),
-    //then clears the storage. Collecting goes on after that.
+    //then calls the postponed line drawing events, then clears the storage.
+    //Collecting goes on after that.
     procedure Flush;
     //Forgets all collected text-outs, w/o painting.
     procedure Clear;
@@ -1130,6 +1158,75 @@ begin
   else
     for i:= 0 to FBatchCount-1 do
       FBatches[i].Clear;
+
+  for i:= 0 to FEventCount-1 do
+    FEvents[i].Text:= '';
+  FEventCount:= 0;
+  FEventExtentCount:= 0;
+end;
+
+procedure TATTextOutStorage.AddDrawEvent(AEvent: TATSynEditDrawLineEvent;
+  ASender: TObject; ALineIndex: integer; AX, AY: integer; const AText: atString;
+  const ACharSize: TATEditorCharSize; constref AExtent: TATIntFixedArray);
+var
+  Ev: ^TATTextOutDrawEvent;
+  NLen, NNeeded: integer;
+begin
+  if FEventCount>=Length(FEvents) then
+    SetLength(FEvents, Max(64, FEventCount*2));
+  Ev:= @FEvents[FEventCount];
+  Inc(FEventCount);
+
+  Ev^.Event:= AEvent;
+  Ev^.Sender:= ASender;
+  Ev^.LineIndex:= ALineIndex;
+  Ev^.X:= AX;
+  Ev^.Y:= AY;
+  Ev^.Text:= AText;
+  Ev^.CharSize:= ACharSize;
+
+  //AExtent is the global array, which is reused for the next line, so copy it
+  NLen:= Max(0, Min(AExtent.Len, ATEditorMaxFixedArray));
+  NNeeded:= FEventExtentCount+NLen;
+  if NNeeded>Length(FEventExtents) then
+    SetLength(FEventExtents, Max(4*1024, NNeeded*2));
+  if NLen>0 then
+    Move(AExtent.Data[0], FEventExtents[FEventExtentCount], NLen*SizeOf(Int64));
+  Ev^.ExtentIndex:= FEventExtentCount;
+  Ev^.ExtentLen:= NLen;
+  FEventExtentCount:= NNeeded;
+end;
+
+procedure TATTextOutStorage.CallDrawEvents(C: TCanvas);
+var
+  Ev: ^TATTextOutDrawEvent;
+  NLen, NPrevLen, i: integer;
+begin
+  NPrevLen:= ATEditorMaxFixedArray; //so the whole array is zeroed for the first event
+  //event handler cannot add events, only CanvasTextOut does it, so FEventCount is not changed in the loop
+  for i:= 0 to FEventCount-1 do
+  begin
+    Ev:= @FEvents[i];
+    //make the same array as CanvasTextOut had: items after Len are zeros
+    NLen:= Ev^.ExtentLen;
+    if NLen>0 then
+      Move(FEventExtents[Ev^.ExtentIndex], FEventExtentTemp.Data[0], NLen*SizeOf(Int64));
+    if NPrevLen>NLen then
+      FillChar(FEventExtentTemp.Data[NLen], (NPrevLen-NLen)*SizeOf(Int64), 0);
+    FEventExtentTemp.Len:= NLen;
+    NPrevLen:= NLen;
+
+    Ev^.Event(
+      Ev^.Sender,
+      C,
+      Ev^.LineIndex,
+      Ev^.X,
+      Ev^.Y,
+      Ev^.Text,
+      Ev^.CharSize,
+      FEventExtentTemp
+      );
+  end;
 end;
 
 procedure TATTextOutStorage.RenderBatch(C: TCanvas; ABatch: TATTextOutBatch);
@@ -1187,9 +1284,9 @@ begin
   end;
 end;
 
-procedure TATTextOutStorage.Flush;
+procedure TATTextOutStorage.RenderBatches(C: TCanvas);
+//Paints all batches and clears them. Events are not touched.
 var
-  C: TCanvas;
   Batch: TATTextOutBatch;
   PrevFontName: string;
   PrevFontSize: integer;
@@ -1197,15 +1294,8 @@ var
   PrevFontStyles: TFontStyles;
   PrevBrushStyle: TBrushStyle;
   bPrevSaved: boolean;
-  tick: QWord;
   i: integer;
 begin
-  C:= FCanvas;
-  if C=nil then exit;
-
-  if ATEditorOptions.DebugTiming then
-    tick:= GetTickCount64;
-
   bPrevSaved:= false;
   try
     for i:= 0 to FBatchCount-1 do
@@ -1232,7 +1322,8 @@ begin
       RenderBatch(C, Batch);
     end;
   finally
-    Clear;
+    for i:= 0 to FBatchCount-1 do
+      FBatches[i].Clear;
     //the next painting code can rely on canvas props, so restore them
     if bPrevSaved then
     begin
@@ -1243,9 +1334,34 @@ begin
       C.Brush.Style:= PrevBrushStyle;
     end;
   end;
+end;
+
+procedure TATTextOutStorage.Flush;
+var
+  C: TCanvas;
+  tick: QWord;
+begin
+  C:= FCanvas;
+  if C=nil then exit;
 
   if ATEditorOptions.DebugTiming then
-    FTickTextout+= GetTickCount64-tick;
+    tick:= GetTickCount64;
+  try
+    RenderBatches(C);
+  finally
+    if ATEditorOptions.DebugTiming then
+      FTickTextout+= GetTickCount64-tick;
+  end;
+
+  //line drawing events were postponed, to call them after the text is painted
+  if FEventCount>0 then
+    try
+      CallDrawEvents(C);
+      //if the event handler called EditorTextOut, paint it now, above the text
+      RenderBatches(C);
+    finally
+      Clear;
+    end;
 end;
 
 
@@ -1788,16 +1904,32 @@ begin
 
   if AText<>'' then
     if Assigned(AProps.DrawEvent) then
-      AProps.DrawEvent(
-        AProps.Editor,
-        C,
-        AProps.LineIndex,
-        APosX,
-        APosY,
-        AText,
-        AProps.CharSize,
-        ListInt
-        );
+    begin
+      //in collecting mode the text is not painted yet, and the event handler can paint over the text,
+      //so postpone the event until EditorTextOutStorage.Flush
+      if C=EditorTextOutStorage.Canvas then
+        EditorTextOutStorage.AddDrawEvent(
+          AProps.DrawEvent,
+          AProps.Editor,
+          AProps.LineIndex,
+          APosX,
+          APosY,
+          AText,
+          AProps.CharSize,
+          ListInt
+          )
+      else
+        AProps.DrawEvent(
+          AProps.Editor,
+          C,
+          AProps.LineIndex,
+          APosX,
+          APosY,
+          AText,
+          AProps.CharSize,
+          ListInt
+          );
+    end;
 end;
 
 
