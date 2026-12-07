@@ -86,6 +86,9 @@ type
 
 implementation
 
+uses
+  Math;
+
 { TATGutterDecorData }
 
 function TATGutterDecorData.GetTextAll: string;
@@ -372,7 +375,6 @@ procedure TATGutterDecor.Update(AChange: TATLineChangeKind; ALine, AItemCount,
   ALineCount: integer);
 var
   Item: PATGutterDecorItem;
-  //bMovedHere: boolean;
   NIndexPlaced, i: integer;
 begin
   case AChange of
@@ -402,7 +404,6 @@ begin
         for i:= 0 to AItemCount-1 do
         begin
           NIndexPlaced:= Find(ALine+i);
-          //bMovedHere:= false;
 
           if (NIndexPlaced>=0) and FList.ItemPtr(NIndexPlaced)^.Data.DeleteOnDelLine then
           begin
@@ -415,23 +416,13 @@ begin
         begin
           Item:= FList.ItemPtr(i);
 
+          if (Item^.Data.LineNum>=ALineCount) then
+            Delete(i)
+          else
           //spec case for item on last line, keep it if deleting last line
-          if (Item^.Data.LineNum>ALine) or (Item^.Data.LineNum=ALineCount-1) then
-          begin
-            Item^.Data.LineNum-= AItemCount;
-            {
-            if Item^.Data.LineNum=ALine then
-              bMovedHere:= true;
-            }
-          end;
+          if (Item^.Data.LineNum>ALine) or (Item^.Data.LineNum>=ALineCount-1) then
+            Item^.Data.LineNum:= Min(ALineCount-1, Item^.Data.LineNum-AItemCount);
         end;
-
-        {
-        //delete new duplicate
-        if bMovedHere then
-          if NIndexPlaced>=0 then
-            Delete(NIndexPlaced);
-        }
       end;
   end;
 end;
