@@ -4126,9 +4126,8 @@ procedure TATSynEdit.DoPaintText(C: TCanvas;
 var
   RectLine: TRect;
   GapItem: TATGapItem;
-  GutterItem: TATGutterItem;
   WrapItem: TATWrapItem;
-  NLineCount, NGapIndexTop, NGapIndexCurrent, NGapTopCoord, NGutterIndex: integer;
+  NLineCount, NGapIndexTop, NGapIndexCurrent, NGapTopCoord, NGutterCoordIndex: integer;
 begin
   //wrap turned off can cause bad scrollpos, fix it
   with AScrollVert do
@@ -4153,7 +4152,7 @@ begin
   AScrollHorz.NMax:= 1;
   {$endif}
 
-  NGutterIndex:= 0;
+  NGutterCoordIndex:= 0;
 
   RectLine.Left:= ARect.Left;
   RectLine.Right:= ARect.Right;
@@ -4249,11 +4248,11 @@ begin
       NGapIndexCurrent:= Gaps.Find(WrapItem.NLineIndex, NGapIndexCurrent+1);
     until NGapIndexCurrent<0;
 
-    if NGutterIndex<=High(FGutterCoords) then
+    if NGutterCoordIndex<=High(FGutterCoords) then
     begin
-      FGutterCoords[NGutterIndex].WrapIndex:= AWrapIndex;
-      FGutterCoords[NGutterIndex].RectLine:= RectLine;
-      Inc(NGutterIndex);
+      FGutterCoords[NGutterCoordIndex].WrapIndex:= AWrapIndex;
+      FGutterCoords[NGutterCoordIndex].RectLine:= RectLine;
+      Inc(NGutterCoordIndex);
     end;
 
     //update LineBottom as index of last painted line
