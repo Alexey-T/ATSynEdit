@@ -3950,17 +3950,14 @@ begin
     );
 
   if EditorParserExceptionMessage<>'' then
-  begin
-    C.Font.Color:= clRed;
-    C.Brush.Color:= clWhite;
     EditorTextOut(C,
       UTF8Decode(EditorParserExceptionMessage),
       4,
       4,
       C.Font.Size,
-      clRed
+      clRed,
+      clWhite
       );
-  end;
 end;
 
 procedure TATSynEdit.DoPaintMouseSelFrame(C: TCanvas);
