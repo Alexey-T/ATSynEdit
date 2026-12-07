@@ -4801,23 +4801,23 @@ begin
         end;
   end;
 
-  FGaps.Update(AChange, ALineIndex, AItemCount);
-
-  if FEnabledBookmarksUpdate then
-  begin
-    FBookmarks.Update(AChange, ALineIndex, AItemCount, Count);
-    FBookmarks2.Update(AChange, ALineIndex, AItemCount, Count);
-  end;
-
-  if Assigned(FGutterDecor1) then
-    FGutterDecor1.Update(AChange, ALineIndex, AItemCount, Count);
-  if Assigned(FGutterDecor2) then
-    FGutterDecor2.Update(AChange, ALineIndex, AItemCount, Count);
-
   if AChange=TATLineChangeKind.Deleted then
     NNewLineCount:= Max(0, Count-AItemCount)
   else
     NNewLineCount:= -1;
+
+  FGaps.Update(AChange, ALineIndex, AItemCount);
+
+  if FEnabledBookmarksUpdate then
+  begin
+    FBookmarks.Update(AChange, ALineIndex, AItemCount, NNewLineCount);
+    FBookmarks2.Update(AChange, ALineIndex, AItemCount, NNewLineCount);
+  end;
+
+  if Assigned(FGutterDecor1) then
+    FGutterDecor1.Update(AChange, ALineIndex, AItemCount, NNewLineCount);
+  if Assigned(FGutterDecor2) then
+    FGutterDecor2.Update(AChange, ALineIndex, AItemCount, NNewLineCount);
 
   if Assigned(FOnChangeEx) then
     FOnChangeEx(Self, AChange, ALineIndex, AItemCount, NNewLineCount);
