@@ -228,7 +228,7 @@ type
     procedure EditStringsChangeBlock(Sender: TObject; const AStartPos,
       AEndPos: TPoint; AChange: TATBlockChangeKind; ABlock: TStringList);
     procedure EditClickGap(Sender: TObject; AGapItem: TATGapItem; APos: TPoint);
-    procedure EditStringsChange(Sender: TObject; AChange: TATLineChangeKind; ALineIndex, AItemCount: SizeInt);
+    procedure EditStringsChange(Sender: TObject; AChange: TATLineChangeKind; ALineIndex, AItemCount, ALineCount: SizeInt);
     function EditCalcTabSize(Sender: TObject; ALineIndex, APos: integer): integer;
     procedure FinderConfirmReplace(Sender: TObject; APos1, APos2: TPoint;
       AForMany: boolean; var AConfirm, AContinue: boolean; var AReplacement: UnicodeString);
@@ -1245,7 +1245,7 @@ begin
 end;
 
 procedure TfmMain.EditStringsChange(Sender: TObject;
-  AChange: TATLineChangeKind; ALineIndex, AItemCount: SizeInt);
+  AChange: TATLineChangeKind; ALineIndex, AItemCount, ALineCount: SizeInt);
 const
   cEvent: array[TATLineChangeKind] of string = (
     'cLineChangeEdited',
@@ -1254,10 +1254,11 @@ const
     'cLineChangeDeletedAll'
     );
 begin
-  exit;////
-  DoLog(Format('%s, line %d', [
+  exit; //avoid log
+  DoLog(Format('%s, ln %d, cnt %d', [
     cEvent[AChange],
-    ALineIndex
+    ALineIndex,
+    ALineCount
     ]));
 end;
 

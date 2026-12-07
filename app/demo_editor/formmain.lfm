@@ -8,7 +8,7 @@ object fmMain: TfmMain
   ClientWidth = 953
   Menu = MainMenu1
   Position = poScreenCenter
-  LCLVersion = '4.99.0.0'
+  LCLVersion = '5.99.0.0'
   OnCreate = FormCreate
   OnShow = FormShow
   object PanelMain: TPanel
@@ -23,15 +23,15 @@ object fmMain: TfmMain
     TabOrder = 0
     object Status: TStatusBar
       Left = 0
-      Height = 17
-      Top = 531
+      Height = 23
+      Top = 525
       Width = 672
       Panels = <>
     end
     object StatusMsg: TStatusBar
       Left = 0
-      Height = 17
-      Top = 514
+      Height = 23
+      Top = 502
       Width = 672
       Font.Color = clBlue
       Panels = <>
@@ -46,7 +46,7 @@ object fmMain: TfmMain
       AnchorSideBottom.Side = asrCenter
       Left = 507
       Height = 14
-      Top = 515
+      Top = 506
       Width = 160
       Anchors = [akRight, akBottom]
       BorderSpacing.Right = 5
@@ -61,7 +61,7 @@ object fmMain: TfmMain
       AnchorSideBottom.Side = asrCenter
       Left = 412
       Height = 22
-      Top = 511
+      Top = 502
       Width = 90
       Anchors = [akRight, akBottom]
       BorderSpacing.Right = 5
@@ -83,27 +83,27 @@ object fmMain: TfmMain
     TabOrder = 1
     object chkGutter: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 8
-      Width = 70
+      Width = 50
       Caption = 'gutter'
       TabOrder = 0
       OnChange = chkGutterChange
     end
     object chkRuler: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 30
-      Width = 60
+      Width = 42
       Caption = 'ruler'
       TabOrder = 1
       OnChange = chkRulerChange
     end
     object chkMinimap: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 52
-      Width = 87
+      Width = 66
       Caption = 'minimap'
       TabOrder = 2
       OnChange = chkMinimapChange
@@ -112,14 +112,14 @@ object fmMain: TfmMain
       AnchorSideTop.Control = edMarginFixed
       AnchorSideTop.Side = asrCenter
       Left = 64
-      Height = 17
-      Top = 401
-      Width = 86
+      Height = 15
+      Top = 396
+      Width = 67
       Caption = 'fixed margin'
     end
     object edMarginFixed: TSpinEdit
       Left = 8
-      Height = 34
+      Height = 23
       Top = 392
       Width = 52
       MaxValue = 200
@@ -134,14 +134,14 @@ object fmMain: TfmMain
       Top = 4
       Width = 128
       Caption = 'wrap'
-      ClientHeight = 89
-      ClientWidth = 126
+      ClientHeight = 88
+      ClientWidth = 124
       TabOrder = 16
       object chkWrapOff: TRadioButton
         Left = 8
-        Height = 22
+        Height = 19
         Top = 0
-        Width = 48
+        Width = 33
         Caption = 'off'
         Checked = True
         TabOrder = 0
@@ -150,27 +150,27 @@ object fmMain: TfmMain
       end
       object chkWrapOn: TRadioButton
         Left = 8
-        Height = 22
+        Height = 19
         Top = 20
-        Width = 79
+        Width = 60
         Caption = 'window'
         TabOrder = 1
         OnChange = chkWrapOnChange
       end
       object chkWrapIndent: TCheckBox
         Left = 8
-        Height = 22
+        Height = 19
         Top = 64
-        Width = 103
+        Width = 78
         Caption = 'with indent'
         TabOrder = 3
         OnChange = chkWrapIndentChange
       end
       object chkWrapWndMargin: TRadioButton
         Left = 8
-        Height = 22
+        Height = 19
         Top = 40
-        Width = 117
+        Width = 92
         Caption = 'min wnd/mrg'
         TabOrder = 2
         OnChange = chkWrapWndMarginChange
@@ -178,7 +178,7 @@ object fmMain: TfmMain
     end
     object edFontsize: TSpinEdit
       Left = 8
-      Height = 34
+      Height = 23
       Top = 296
       Width = 52
       MaxValue = 40
@@ -191,9 +191,9 @@ object fmMain: TfmMain
       AnchorSideTop.Control = edFontsize
       AnchorSideTop.Side = asrCenter
       Left = 64
-      Height = 17
-      Top = 305
-      Width = 59
+      Height = 15
+      Top = 300
+      Width = 44
       Caption = 'font size'
     end
     object gUnpri: TGroupBox
@@ -202,41 +202,41 @@ object fmMain: TfmMain
       Top = 144
       Width = 128
       Caption = 'unprintable'
-      ClientHeight = 85
-      ClientWidth = 126
+      ClientHeight = 84
+      ClientWidth = 124
       TabOrder = 17
       object chkUnprintVis: TCheckBox
         Left = 8
-        Height = 22
+        Height = 19
         Top = 1
-        Width = 62
+        Width = 46
         Caption = 'show'
         TabOrder = 0
         OnChange = chkUnprintVisChange
       end
       object chkUnprintSp: TCheckBox
         Left = 8
-        Height = 22
+        Height = 19
         Top = 20
-        Width = 74
+        Width = 53
         Caption = 'spaces'
         TabOrder = 1
         OnChange = chkUnprintSpChange
       end
       object chkUnprintEnd: TCheckBox
         Left = 8
-        Height = 22
+        Height = 19
         Top = 40
-        Width = 60
+        Width = 43
         Caption = 'ends'
         TabOrder = 2
         OnChange = chkUnprintEndChange
       end
       object chkUnprintEndDet: TCheckBox
         Left = 8
-        Height = 22
+        Height = 19
         Top = 60
-        Width = 103
+        Width = 77
         Caption = 'end-details'
         TabOrder = 3
         OnChange = chkUnprintEndDetChange
@@ -244,7 +244,7 @@ object fmMain: TfmMain
     end
     object edTabsize: TSpinEdit
       Left = 8
-      Height = 34
+      Height = 23
       Top = 328
       Width = 52
       MaxValue = 12
@@ -257,9 +257,9 @@ object fmMain: TfmMain
       AnchorSideTop.Control = edTabsize
       AnchorSideTop.Side = asrCenter
       Left = 64
-      Height = 17
-      Top = 337
-      Width = 52
+      Height = 15
+      Top = 332
+      Width = 39
       Caption = 'tab size'
     end
     object bFont: TButton
@@ -273,16 +273,16 @@ object fmMain: TfmMain
     end
     object chkMicromap: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 118
-      Width = 97
+      Width = 73
       Caption = 'micromap'
       TabOrder = 5
       OnChange = chkMicromapChange
     end
     object edSpaceY: TSpinEdit
       Left = 8
-      Height = 34
+      Height = 23
       Top = 360
       Width = 52
       MaxValue = 10
@@ -294,9 +294,9 @@ object fmMain: TfmMain
       AnchorSideTop.Control = edSpaceY
       AnchorSideTop.Side = asrCenter
       Left = 64
-      Height = 17
-      Top = 369
-      Width = 64
+      Height = 15
+      Top = 364
+      Width = 52
       Caption = 'spacing-y'
     end
     object bOpt: TButton
@@ -310,27 +310,27 @@ object fmMain: TfmMain
     end
     object chkMinimapLeft: TCheckBox
       Left = 30
-      Height = 22
+      Height = 19
       Top = 74
-      Width = 69
+      Width = 48
       Caption = 'at left'
       TabOrder = 3
       OnChange = chkMinimapLeftChange
     end
     object chkNewScroll: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 167
-      Width = 125
+      Width = 93
       Caption = 'new scrollbars'
       TabOrder = 7
       OnChange = chkNewScrollChange
     end
     object chkTabSpaces: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 189
-      Width = 118
+      Width = 87
       Caption = 'tab as spaces'
       TabOrder = 8
       OnChange = chkTabSpacesChange
@@ -349,12 +349,11 @@ object fmMain: TfmMain
       ItemHeight = 0
       ScrollWidth = 269
       TabOrder = 21
-      TopIndex = -1
     end
     object bClearLog: TButton
-      Left = 184
+      Left = 188
       Height = 25
-      Top = 494
+      Top = 408
       Width = 91
       Caption = 'clear log'
       TabOrder = 20
@@ -362,9 +361,9 @@ object fmMain: TfmMain
     end
     object chkMouseEn: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 211
-      Width = 152
+      Width = 116
       Caption = 'mouse sel enabled'
       Checked = True
       State = cbChecked
@@ -373,9 +372,9 @@ object fmMain: TfmMain
     end
     object chkMinimapTooltip: TCheckBox
       Left = 30
-      Height = 22
+      Height = 19
       Top = 96
-      Width = 75
+      Width = 53
       Caption = 'tooltip'
       Checked = True
       State = cbChecked
@@ -384,9 +383,9 @@ object fmMain: TfmMain
     end
     object chkSmoothScroll: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 259
-      Width = 120
+      Width = 90
       Caption = 'smooth scroll'
       Checked = True
       State = cbChecked
@@ -398,9 +397,9 @@ object fmMain: TfmMain
       AnchorSideLeft.Side = asrBottom
       AnchorSideTop.Control = LabelScale
       AnchorSideTop.Side = asrCenter
-      Left = 184
+      Left = 176
       Height = 27
-      Top = 322
+      Top = 321
       Width = 88
       Max = 300
       Min = 100
@@ -413,25 +412,25 @@ object fmMain: TfmMain
     end
     object LabelScale: TLabel
       Left = 144
-      Height = 17
+      Height = 15
       Top = 327
-      Width = 35
+      Width = 27
       Caption = 'Scale'
     end
     object chkMouseColSelect: TCheckBox
       Left = 8
-      Height = 22
+      Height = 19
       Top = 235
-      Width = 125
+      Width = 94
       Caption = 'mouse vert sel'
       TabOrder = 10
       OnChange = chkMouseColSelectChange
     end
     object chkMicromapLeft: TCheckBox
       Left = 30
-      Height = 22
+      Height = 19
       Top = 141
-      Width = 69
+      Width = 48
       Caption = 'at left'
       TabOrder = 6
       OnChange = chkMicromapLeftChange
