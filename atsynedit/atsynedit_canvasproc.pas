@@ -122,17 +122,27 @@ EditorTextOut is the single point through which all text rendering on the editor
 normal text, hex codes of unprinted chars, gutter line numbers, gutter decor texts,
 ruler numbers, corner texts, folded-marks, text hint, etc.
 (But not minimap/micromap, and not the debug timing indicator.)
-Later it can be changed to collect its params to a list, which is flushed near the end of Paint.
 
 - AFontSize, AFontColor: applied to C.Font, if they differ from the current values.
   Font name and font styles (bold/italic) are taken from C.Font, the caller must set them before.
-- ABackColor=clNone, ARect=nil, ADx=nil: simple transparent output, C.Brush is not touched,
-  the caller must paint the background (and set C.Brush.Style) before.
-- otherwise: opaque output (ExtTextOut with ETO_OPAQUE),
-    - ABackColor (if not clNone) is applied to C.Brush.Color,
-    - ARect (if not nil) is filled with the brush color, before painting the text,
-    - ADx (if not nil) is the array of char widths in pixels, with one item
-      per UTF-16 char of AText, at least Length(AText) items.
+- ABackColor (if not clNone) is applied to C.Brush.Color.
+- ADx (if not nil) is the array of char widths in pixels, with one item
+  per UTF-16 char of AText, at least Length(AText) items.
+
+It works in 2 modes.
+
+1) Collecting mode: canvas C is the one passed to EditorTextOutStorage.BeginCollect.
+   Text is not painted, it is added to EditorTextOutStorage, and painted later by
+   EditorTextOutStorage.Flush, always transparently. Only the background is painted immediately:
+   if ARect is not nil, it is filled with the brush color. If ARect=nil, background is not painted,
+   the caller must paint it before.
+
+2) Immediate mode: any other canvas, or nobody called BeginCollect
+   (e.g. painting of carets, painting to the bitmap of minimap tooltip).
+    - ABackColor=clNone, ARect=nil, ADx=nil: simple transparent output, C.Brush is not touched,
+      the caller must paint the background (and set C.Brush.Style) before.
+    - otherwise: opaque output (ExtTextOut with ETO_OPAQUE),
+      ARect (if not nil) is filled with the brush color, before painting the text.
 }
 procedure EditorTextOut(C: TCanvas;
   const AText: UnicodeString;
@@ -143,6 +153,91 @@ procedure EditorTextOut(C: TCanvas;
   ARect: Types.PRect = nil;
   ADx: System.PLongint = nil;
   AFlags: TATEditorTextOutFlags = []);
+
+type
+  { TATTextOutItem }
+
+  //one collected call of EditorTextOut
+  TATTextOutItem = record
+    X, Y: integer;
+    Text: UnicodeString;
+    DxIndex: integer; //index in TATTextOutBatch.DxBuffer of the first Dx offset; -1 if no offsets. Use TATTextOutBatch.ItemDx.
+    Flags: TATEditorTextOutFlags;
+  end;
+  PATTextOutItem = ^TATTextOutItem;
+
+  { TATTextOutBatch }
+
+  //all collected text-outs for a single key (FontName, FontSize, FontColor, FontStyles)
+  TATTextOutBatch = class
+  private
+    FNextInBucket: integer; //index of the next batch in the same hash bucket, or -1
+  public
+    //key
+    FontName: string;
+    FontSize: integer;
+    FontColor: TColor;
+    FontStyles: TFontStyles;
+    //content; arrays are bigger than counts, they are not shrinked, to avoid mem allocs
+    Items: array of TATTextOutItem;
+    ItemCount: integer;
+    DxBuffer: array of Longint; //Dx offsets of all items, one after another
+    DxCount: integer;
+    //pointer to Length(Items[AIndex].Text) offsets (one per UTF-16 char), or nil
+    function ItemDx(AIndex: integer): System.PLongint; inline;
+    procedure Add(const AText: UnicodeString; AX, AY: integer;
+      ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+    procedure Clear;
+  end;
+
+  { TATTextOutStorage }
+
+  //hashed list of batches; key is (FontName, FontSize, FontColor, FontStyles)
+  TATTextOutStorage = class
+  private const
+    cBucketCount = 64; //must be power of 2
+    cMaxKeptBatches = 256; //if more keys were used, free all batches on clearing
+    cInitialBatchItems = 64;
+    cInitialBatchDx = 1024;
+  private
+    FCanvas: TCanvas;
+    FBatches: array of TATTextOutBatch;
+    FBatchCount: integer;
+    FBuckets: array[0..cBucketCount-1] of integer;
+    FLastBatch: TATTextOutBatch;
+    function GetBatch(AIndex: integer): TATTextOutBatch;
+    function FindOrAddBatch(const AFontName: string; AFontSize: integer;
+      AFontColor: TColor; AFontStyles: TFontStyles): TATTextOutBatch;
+    procedure FreeBatches;
+    procedure RenderBatch(C: TCanvas; ABatch: TATTextOutBatch);
+  public
+    constructor Create;
+    destructor Destroy; override;
+    //Starts collecting of text-outs for canvas C. Gives False if collecting is already started
+    //(nested painting), then caller must not call Flush/EndCollect.
+    function BeginCollect(C: TCanvas): boolean;
+    //Stops collecting; forgets the text-outs which were not flushed.
+    procedure EndCollect;
+    //Canvas for which text-outs are collected now, or nil.
+    property Canvas: TCanvas read FCanvas;
+    //Adds text-out to the batch; key is taken from params + C.Font.Name + C.Font.Style.
+    procedure Add(C: TCanvas; const AText: UnicodeString; AX, AY: integer;
+      AFontSize: integer; AFontColor: TColor;
+      ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+    //Paints all collected text-outs, batch by batch (so font props are changed once per batch),
+    //then clears the storage. Collecting goes on after that.
+    procedure Flush;
+    //Forgets all collected text-outs, w/o painting.
+    procedure Clear;
+    //Batches, including the empty ones (ItemCount=0), which are kept for reusing.
+    property BatchCount: integer read FBatchCount;
+    property Batches[AIndex: integer]: TATTextOutBatch read GetBatch;
+  end;
+
+var
+  //Single storage for all editors. It's ok, because painting is performed only in the main thread,
+  //and text-outs are flushed in the same DoPaintMain call which collects them.
+  EditorTextOutStorage: TATTextOutStorage;
 
 //immediate text output, which bypasses EditorTextOut;
 //for the editor it's used only in DoPaintTiming, which paints after the main painting is done
@@ -299,7 +394,14 @@ function _TextOut_Windows(DC: HDC;
 var
   CharPlaceInfo: GCP_RESULTSW;
   Glyphs: array of WideChar;
+  Options: UINT;
 begin
+  //Rect=nil is used for transparent output
+  if Rect<>nil then
+    Options:= ETO_CLIPPED or ETO_OPAQUE
+  else
+    Options:= 0;
+
   if AllowLigatures and not SStringHasCharsBadForLigatures(Str) then
   begin
     CharPlaceInfo:= Default(GCP_RESULTSW);
@@ -311,12 +413,12 @@ begin
 
     if GetCharacterPlacementW(DC, PWChar(Str), Length(Str), 0, @CharPlaceInfo, GCP_LIGATE)<> 0 then
     begin
-      Result:= Windows.ExtTextOutW(DC, X, Y, ETO_CLIPPED or ETO_OPAQUE or ETO_GLYPH_INDEX, Rect, Pointer(Glyphs), Length(Glyphs), Dx);
+      Result:= Windows.ExtTextOutW(DC, X, Y, Options or ETO_GLYPH_INDEX, Rect, Pointer(Glyphs), Length(Glyphs), Dx);
       exit; //important
     end;
   end;
 
-  Result:= Windows.ExtTextOutW(DC, X, Y, ETO_CLIPPED or ETO_OPAQUE, Rect, PWChar(Str), Length(Str), Dx);
+  Result:= Windows.ExtTextOutW(DC, X, Y, Options, Rect, PWChar(Str), Length(Str), Dx);
 end;
 
 {$else}
@@ -852,6 +954,301 @@ var
   bPartsSpaces: packed array[0..High(TATLineParts)] of boolean;
 
 
+{ TATTextOutBatch }
+
+function TATTextOutBatch.ItemDx(AIndex: integer): System.PLongint;
+var
+  N: integer;
+begin
+  N:= Items[AIndex].DxIndex;
+  if N>=0 then
+    Result:= @DxBuffer[N]
+  else
+    Result:= nil;
+end;
+
+procedure TATTextOutBatch.Add(const AText: UnicodeString; AX, AY: integer;
+  ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+var
+  Item: PATTextOutItem;
+  NLen, NNeeded: integer;
+begin
+  if ItemCount>=Length(Items) then
+    SetLength(Items, Max(TATTextOutStorage.cInitialBatchItems, ItemCount*2));
+  Item:= @Items[ItemCount];
+  Inc(ItemCount);
+
+  Item^.X:= AX;
+  Item^.Y:= AY;
+  Item^.Text:= AText;
+  Item^.Flags:= AFlags;
+
+  if ADx=nil then
+    Item^.DxIndex:= -1
+  else
+  begin
+    //ADx usually points to the global array, which is reused for the next line, so copy it
+    NLen:= Length(AText);
+    NNeeded:= DxCount+NLen;
+    if NNeeded>Length(DxBuffer) then
+      SetLength(DxBuffer, Max(TATTextOutStorage.cInitialBatchDx, NNeeded*2));
+    Move(ADx^, DxBuffer[DxCount], NLen*SizeOf(Longint));
+    Item^.DxIndex:= DxCount;
+    DxCount:= NNeeded;
+  end;
+end;
+
+procedure TATTextOutBatch.Clear;
+var
+  i: integer;
+begin
+  //free strings, but keep the arrays
+  for i:= 0 to ItemCount-1 do
+    Items[i].Text:= '';
+  ItemCount:= 0;
+  DxCount:= 0;
+end;
+
+{ TATTextOutStorage }
+
+constructor TATTextOutStorage.Create;
+begin
+  inherited Create;
+  FillChar(FBuckets, SizeOf(FBuckets), $FF); //fill with -1
+end;
+
+destructor TATTextOutStorage.Destroy;
+begin
+  FreeBatches;
+  inherited Destroy;
+end;
+
+procedure TATTextOutStorage.FreeBatches;
+var
+  i: integer;
+begin
+  for i:= 0 to FBatchCount-1 do
+    FBatches[i].Free;
+  FBatches:= nil;
+  FBatchCount:= 0;
+  FLastBatch:= nil;
+  FillChar(FBuckets, SizeOf(FBuckets), $FF);
+end;
+
+function TATTextOutStorage.GetBatch(AIndex: integer): TATTextOutBatch;
+begin
+  Result:= FBatches[AIndex];
+end;
+
+function TATTextOutStorage.FindOrAddBatch(const AFontName: string;
+  AFontSize: integer; AFontColor: TColor; AFontStyles: TFontStyles): TATTextOutBatch;
+var
+  NHash: DWord;
+  NBucket, NIndex, NLen: integer;
+begin
+  //fast check: consecutive text-outs often have the same key
+  Result:= FLastBatch;
+  if (Result<>nil) and
+    (Result.FontColor=AFontColor) and
+    (Result.FontSize=AFontSize) and
+    (Result.FontStyles=AFontStyles) and
+    (Result.FontName=AFontName) then
+    exit;
+
+  NHash:= DWord(AFontColor)*31 + DWord(AFontSize)*7;
+  if fsBold in AFontStyles then Inc(NHash, 1);
+  if fsItalic in AFontStyles then Inc(NHash, 2);
+  if fsUnderline in AFontStyles then Inc(NHash, 4);
+  if fsStrikeOut in AFontStyles then Inc(NHash, 8);
+  NLen:= Length(AFontName);
+  if NLen>0 then
+    Inc(NHash, DWord(NLen)*131 + Ord(AFontName[1])*17 + Ord(AFontName[NLen])*53);
+  NHash:= NHash xor (NHash shr 6) xor (NHash shr 12) xor (NHash shr 18);
+  NBucket:= NHash and (cBucketCount-1);
+
+  NIndex:= FBuckets[NBucket];
+  while NIndex>=0 do
+  begin
+    Result:= FBatches[NIndex];
+    if (Result.FontColor=AFontColor) and
+      (Result.FontSize=AFontSize) and
+      (Result.FontStyles=AFontStyles) and
+      (Result.FontName=AFontName) then
+    begin
+      FLastBatch:= Result;
+      exit;
+    end;
+    NIndex:= Result.FNextInBucket;
+  end;
+
+  Result:= TATTextOutBatch.Create;
+  Result.FontName:= AFontName;
+  Result.FontSize:= AFontSize;
+  Result.FontColor:= AFontColor;
+  Result.FontStyles:= AFontStyles;
+  Result.FNextInBucket:= FBuckets[NBucket];
+
+  if FBatchCount>=Length(FBatches) then
+    SetLength(FBatches, Max(16, FBatchCount*2));
+  FBatches[FBatchCount]:= Result;
+  FBuckets[NBucket]:= FBatchCount;
+  Inc(FBatchCount);
+  FLastBatch:= Result;
+end;
+
+function TATTextOutStorage.BeginCollect(C: TCanvas): boolean;
+begin
+  Result:= FCanvas=nil;
+  if Result then
+  begin
+    Clear;
+    FCanvas:= C;
+  end;
+end;
+
+procedure TATTextOutStorage.EndCollect;
+begin
+  FCanvas:= nil;
+  Clear;
+end;
+
+procedure TATTextOutStorage.Add(C: TCanvas; const AText: UnicodeString;
+  AX, AY: integer; AFontSize: integer; AFontColor: TColor;
+  ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+begin
+  if AText='' then exit;
+  FindOrAddBatch(C.Font.Name, AFontSize, AFontColor, C.Font.Style).
+    Add(AText, AX, AY, ADx, AFlags);
+end;
+
+procedure TATTextOutStorage.Clear;
+var
+  i: integer;
+begin
+  if FBatchCount>cMaxKeptBatches then
+    FreeBatches
+  else
+    for i:= 0 to FBatchCount-1 do
+      FBatches[i].Clear;
+end;
+
+procedure TATTextOutStorage.RenderBatch(C: TCanvas; ABatch: TATTextOutBatch);
+//Paints all items of the batch, transparently.
+//C.Font is already set from the batch key; C.Brush.Style is bsClear.
+//This is the place to call low-level rendering for the whole batch.
+var
+  Item: PATTextOutItem;
+  DxPtr: System.PLongint;
+  DC: HDC;
+  iItem: integer;
+  {$IF not Defined(LCLWin32)}
+  Buf: string;
+  i: integer;
+  {$endif}
+begin
+  DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+
+  for iItem:= 0 to ABatch.ItemCount-1 do
+  begin
+    Item:= @ABatch.Items[iItem];
+    DxPtr:= ABatch.ItemDx(iItem);
+
+    {$IF Defined(LCLWin32)}
+    if (DxPtr<>nil) or (TATEditorTextOutFlag.Ligatures in Item^.Flags) then
+      _TextOut_Windows(DC, Item^.X, Item^.Y, nil, Item^.Text, DxPtr, TATEditorTextOutFlag.Ligatures in Item^.Flags)
+    else
+      Windows.TextOutW(DC, Item^.X, Item^.Y, PWChar(Item^.Text), Length(Item^.Text));
+    {$else}
+    if TATEditorTextOutFlag.Ascii in Item^.Flags then
+    begin
+      Buf:= '';
+      SetLength(Buf, Length(Item^.Text));
+      for i:= 1 to Length(Item^.Text) do
+        Buf[i]:= chr(ord(Item^.Text[i]));
+    end
+    else
+      Buf:= UTF8Encode(Item^.Text);
+
+    if DxPtr<>nil then
+    begin
+      //LCL needs Dx items per code-point, not per UTF-16 char
+      _CalcCharSizesUtf8FromWidestring(Item^.Text, DxPtr, Length(Item^.Text), DxUTF8);
+      ExtTextOut(DC, Item^.X, Item^.Y, 0, nil, PChar(Buf), Length(Buf), @DxUTF8.Data[0]);
+    end
+    else
+    begin
+      {$ifdef USE_CAIRO}
+      NativeTextOut(C, Item^.X, Item^.Y, Buf);
+      {$else}
+      LCLIntf.TextOut(DC, Item^.X, Item^.Y, PChar(Buf), Length(Buf));
+      {$endif}
+    end;
+    {$endif}
+  end;
+end;
+
+procedure TATTextOutStorage.Flush;
+var
+  C: TCanvas;
+  Batch: TATTextOutBatch;
+  PrevFontName: string;
+  PrevFontSize: integer;
+  PrevFontColor: TColor;
+  PrevFontStyles: TFontStyles;
+  PrevBrushStyle: TBrushStyle;
+  bPrevSaved: boolean;
+  tick: QWord;
+  i: integer;
+begin
+  C:= FCanvas;
+  if C=nil then exit;
+
+  if ATEditorOptions.DebugTiming then
+    tick:= GetTickCount64;
+
+  bPrevSaved:= false;
+  try
+    for i:= 0 to FBatchCount-1 do
+    begin
+      Batch:= FBatches[i];
+      if Batch.ItemCount=0 then Continue;
+
+      if not bPrevSaved then
+      begin
+        bPrevSaved:= true;
+        PrevFontName:= C.Font.Name;
+        PrevFontSize:= C.Font.Size;
+        PrevFontColor:= C.Font.Color;
+        PrevFontStyles:= C.Font.Style;
+        PrevBrushStyle:= C.Brush.Style;
+        C.Brush.Style:= bsClear;
+      end;
+
+      C.Font.Name:= Batch.FontName;
+      C.Font.Size:= Batch.FontSize;
+      C.Font.Style:= Batch.FontStyles;
+      C.Font.Color:= Batch.FontColor;
+
+      RenderBatch(C, Batch);
+    end;
+  finally
+    Clear;
+    //the next painting code can rely on canvas props, so restore them
+    if bPrevSaved then
+    begin
+      C.Font.Name:= PrevFontName;
+      C.Font.Size:= PrevFontSize;
+      C.Font.Style:= PrevFontStyles;
+      C.Font.Color:= PrevFontColor;
+      C.Brush.Style:= PrevBrushStyle;
+    end;
+  end;
+
+  if ATEditorOptions.DebugTiming then
+    FTickTextout+= GetTickCount64-tick;
+end;
+
+
 procedure EditorTextOut(C: TCanvas;
   const AText: UnicodeString;
   AX, AY: integer;
@@ -877,6 +1274,15 @@ begin
   if ABackColor<>clNone then
     C.Brush.Color:= ABackColor;
   //don't set Brush.Style here for not-opaque output, causes CudaText issue #3625
+
+  //collecting mode: paint only the background now, text will be painted in EditorTextOutStorage.Flush
+  if C=EditorTextOutStorage.Canvas then
+  begin
+    if ARect<>nil then
+      CanvasFillRect(C, ARect^, C.Brush.Color);
+    EditorTextOutStorage.Add(C, AText, AX, AY, AFontSize, AFontColor, ADx, AFlags);
+    exit;
+  end;
 
   {$IF Defined(LCLWin32)}
   if bOpaque then
@@ -1507,5 +1913,11 @@ begin
     C.FillRect(X2, Y1, ARect.Right, Y2, rColorBack);
   end;
 end;
+
+initialization
+  EditorTextOutStorage:= TATTextOutStorage.Create;
+
+finalization
+  FreeAndNil(EditorTextOutStorage);
 
 end.

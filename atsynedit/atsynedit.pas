@@ -3860,6 +3860,8 @@ procedure TATSynEdit.DoPaintMain(C: TCanvas; ALineFrom: integer);
 var
   NWrapIndex, NWrapIndexDummy: integer;
   bRulerHandled: boolean;
+  bTextOutCollecting: boolean;
+  RectMsg: TRect;
 begin
   CanvasFillRect(C, Rect(0, 0, Width, Height), FColorBG); //avoid FClientW here to fill entire area
 
@@ -3904,77 +3906,98 @@ begin
     FGutterCoords:= nil;
 
   UpdateLinksAttribs(ALineFrom);
-  DoPaintText(C, FRectMain, FCharSize, FScrollHorz, FScrollVert, NWrapIndex);
-  if FOptGutterVisible then
-    DoPaintGutter(C);
-  DoPaintMargins(C);
-  DoPaintNiceScroll(C);
 
-  if FOptRulerVisible then
-  begin
-    bRulerHandled:= false;
-    if Assigned(FOnDrawRuler) then
-      FOnDrawRuler(Self, C, FRectRuler, bRulerHandled);
-    if not bRulerHandled then
-      DoPaintRuler(C);
-  end;
+  //text-outs are not painted immediately, they are collected to EditorTextOutStorage, and flushed 2 times:
+  //1) after DoPaintText, so the gutter/minimap/etc are painted over the text;
+  //2) after all other painting (gutter, ruler, corner texts)
+  bTextOutCollecting:= EditorTextOutStorage.BeginCollect(C);
+  try
+    DoPaintText(C, FRectMain, FCharSize, FScrollHorz, FScrollVert, NWrapIndex);
+    if bTextOutCollecting then
+      EditorTextOutStorage.Flush;
 
-  if Assigned(FOnDrawEditor) then
-    FOnDrawEditor(Self, C, FRectMain);
+    if FOptGutterVisible then
+      DoPaintGutter(C);
+    DoPaintMargins(C);
+    DoPaintNiceScroll(C);
 
-  if FMicromapVisible and not FMicromapOnScrollbar then
-    DoPaintMicromap(C);
-
-  //force selection-frame during column selection
-  if FOptShowMouseSelFrame or FMouseDownAndColumnSelection then
-    if FMouseDragCoord.X>=0 then
-      DoPaintMouseSelFrame(C);
-
-  if FMinimapVisible then
-  begin
-    if FMinimapTooltipVisible and FMinimapTooltipEnabled then
-      DoPaintMinimapTooltip(C);
-
-    {$ifdef map_th}
-    if FEventMapDone.WaitFor(ATEditorOptions.MaxMinimapThreadWaiting)=wrSignaled then
+    if FOptRulerVisible then
     begin
-      FEventMapDone.ResetEvent;
-      FMinimapBmp.Draw(C, FRectMinimap.Left, FRectMinimap.Top);
+      bRulerHandled:= false;
+      if Assigned(FOnDrawRuler) then
+        FOnDrawRuler(Self, C, FRectRuler, bRulerHandled);
+      if not bRulerHandled then
+        DoPaintRuler(C);
     end;
-    {$else}
-    FMinimapBmp.Draw(C, FRectMinimap.Left, FRectMinimap.Top);
-    {$endif}
-  end;
 
-  DoPaintBorders(C);
+    if Assigned(FOnDrawEditor) then
+      FOnDrawEditor(Self, C, FRectMain);
 
-  DoPaintCornerText_RightBottom(C,
-    FOptCornerText,
-    FOptCornerFontName,
-    FOptCornerFontSize,
-    FOptCornerColorFont,
-    FOptCornerColorBack,
-    FOptCornerColorBorder
-    );
+    if FMicromapVisible and not FMicromapOnScrollbar then
+      DoPaintMicromap(C);
 
-  DoPaintCornerText_RightTop(C,
-    FOptCorner2Text,
-    FOptCorner2FontName,
-    FOptCorner2FontSize,
-    FOptCorner2ColorFont,
-    FOptCorner2ColorBack,
-    FOptCorner2ColorBorder
-    );
+    //force selection-frame during column selection
+    if FOptShowMouseSelFrame or FMouseDownAndColumnSelection then
+      if FMouseDragCoord.X>=0 then
+        DoPaintMouseSelFrame(C);
 
-  if EditorParserExceptionMessage<>'' then
-    EditorTextOut(C,
-      UTF8Decode(EditorParserExceptionMessage),
-      4,
-      4,
-      C.Font.Size,
-      clRed,
-      clWhite
+    if FMinimapVisible then
+    begin
+      if FMinimapTooltipVisible and FMinimapTooltipEnabled then
+        DoPaintMinimapTooltip(C);
+
+      {$ifdef map_th}
+      if FEventMapDone.WaitFor(ATEditorOptions.MaxMinimapThreadWaiting)=wrSignaled then
+      begin
+        FEventMapDone.ResetEvent;
+        FMinimapBmp.Draw(C, FRectMinimap.Left, FRectMinimap.Top);
+      end;
+      {$else}
+      FMinimapBmp.Draw(C, FRectMinimap.Left, FRectMinimap.Top);
+      {$endif}
+    end;
+
+    DoPaintBorders(C);
+
+    DoPaintCornerText_RightBottom(C,
+      FOptCornerText,
+      FOptCornerFontName,
+      FOptCornerFontSize,
+      FOptCornerColorFont,
+      FOptCornerColorBack,
+      FOptCornerColorBorder
       );
+
+    DoPaintCornerText_RightTop(C,
+      FOptCorner2Text,
+      FOptCorner2FontName,
+      FOptCorner2FontSize,
+      FOptCorner2ColorFont,
+      FOptCorner2ColorBack,
+      FOptCorner2ColorBorder
+      );
+
+    if EditorParserExceptionMessage<>'' then
+    begin
+      RectMsg.TopLeft:= Point(4, 4);
+      RectMsg.Size:= C.TextExtent(EditorParserExceptionMessage);
+      EditorTextOut(C,
+        UTF8Decode(EditorParserExceptionMessage),
+        RectMsg.Left,
+        RectMsg.Top,
+        C.Font.Size,
+        clRed,
+        clWhite,
+        @RectMsg
+        );
+    end;
+
+    if bTextOutCollecting then
+      EditorTextOutStorage.Flush;
+  finally
+    if bTextOutCollecting then
+      EditorTextOutStorage.EndCollect;
+  end;
 end;
 
 procedure TATSynEdit.DoPaintMouseSelFrame(C: TCanvas);
