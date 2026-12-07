@@ -2213,6 +2213,17 @@ begin
   //content version: caches (e.g. Finder's list of all matches) must be invalidated
   Inc(FModifiedVersion);
 
+  if Assigned(FBookmarks) then
+    FBookmarks.Clear;
+  if Assigned(FBookmarks2) then
+    Bookmarks2.Clear;
+  if Assigned(FGaps) then
+    FGaps.Clear;
+  if Assigned(FGutterDecor1) then
+    FGutterDecor1.Clear;
+  if Assigned(FGutterDecor2) then
+    FGutterDecor2.Clear;
+
   ClearUndo(FUndoList.Locked);
 
   if AWithEvent then
