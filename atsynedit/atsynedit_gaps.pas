@@ -70,7 +70,7 @@ type
     function Find(ALineIndex, AFromGapIndex: integer): integer;
     function DeleteForLineRange(ALineFrom, ALineTo: integer): boolean;
     function DeleteWithTag(ATag: integer): boolean;
-    procedure Update(AChange: TATLineChangeKind; ALine, AItemCount: integer);
+    procedure Update(AChange: TATLineChangeKind; ALine, AItemCount, ALineCount: integer);
     procedure EnsureSortedIndex;
     function SortedLowerBound(ALineIndex: integer): integer;
     function SortedUpperBound(ALineIndex: integer): integer;
@@ -270,7 +270,7 @@ begin
   Result:= -1;
 end;
 
-procedure TATGaps.Update(AChange: TATLineChangeKind; ALine, AItemCount: integer);
+procedure TATGaps.Update(AChange: TATLineChangeKind; ALine, AItemCount, ALineCount: integer);
 var
   Item: TATGapItem;
   i: integer;
@@ -279,6 +279,7 @@ begin
     TATLineChangeKind.Edited:
       begin
       end;
+
     TATLineChangeKind.Added:
       begin
         FSortedValid:= false;
@@ -289,16 +290,21 @@ begin
             Item.LineIndex:= Item.LineIndex+AItemCount;
         end;
       end;
+
     TATLineChangeKind.DeletedAll:
       begin
         Clear;
       end;
+
     TATLineChangeKind.Deleted:
       begin
         FSortedValid:= false;
         for i:= Count-1 downto 0 do
         begin
           Item:= Items[i];
+          if Item.LineIndex>=ALineCount then
+            Delete(i)
+          else
           if (Item.LineIndex>=ALine) and (Item.LineIndex<ALine+AItemCount) then
           begin
             if Item.DeleteOnDelLine then
@@ -306,7 +312,7 @@ begin
           end
           else
           if Item.LineIndex>ALine then
-            Item.LineIndex:= Item.LineIndex-AItemCount;
+            Item.LineIndex:= Min(ALineCount-1, Item.LineIndex-AItemCount);
         end;
       end;
   end;

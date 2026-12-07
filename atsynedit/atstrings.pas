@@ -4806,7 +4806,7 @@ begin
   else
     NNewLineCount:= -1;
 
-  FGaps.Update(AChange, ALineIndex, AItemCount);
+  FGaps.Update(AChange, ALineIndex, AItemCount, NNewLineCount);
 
   if FEnabledBookmarksUpdate then
   begin
