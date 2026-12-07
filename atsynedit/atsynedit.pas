@@ -3768,27 +3768,31 @@ begin
       Inc(NTextSizeIndex);
     end;
 
-    if AColorBack<>clNone then
-      CanvasFillRect(C,
-        Rect(ClientWidth-TextSize.cx, NTop, ClientWidth, NTop+TextSize.cy),
-        AColorBack);
-    EditorTextOut(C,
-      UTF8Decode(SItem),
-      ClientWidth-TextSize.cx,
-      NTop,
-      C.Font.Size,
-      AColorFont
-      );
-
-    if AColorBorder<>clNone then
+    if TextSize.cy>0 then
     begin
-      C.Pen.Color:= AColorBorder;
-      C.Frame(
+      if AColorBack<>clNone then
+        CanvasFillRect(C,
+          Rect(ClientWidth-TextSize.cx, NTop, ClientWidth, NTop+TextSize.cy),
+          AColorBack);
+
+      EditorTextOut(C,
+        UTF8Decode(SItem),
         ClientWidth-TextSize.cx,
         NTop,
-        ClientWidth,
-        NTop+TextSize.cy
+        C.Font.Size,
+        AColorFont
         );
+
+      if AColorBorder<>clNone then
+      begin
+        C.Pen.Color:= AColorBorder;
+        C.Frame(
+          ClientWidth-TextSize.cx,
+          NTop,
+          ClientWidth,
+          NTop+TextSize.cy
+          );
+      end;
     end;
 
     Inc(NTop, TextSize.cy);
