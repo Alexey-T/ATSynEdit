@@ -2087,10 +2087,7 @@ end;
 procedure TATStrings.LineMove(AIndexFrom, AIndexTo: SizeInt; AWithUndo: boolean=true);
 var
   ItemFrom, ItemTo: PATStringItem;
-  BmItem: TATBookmarkItem;
   NLineMin, NLineMax, i: SizeInt;
-  NBmIndex: integer;
-  SBmHint: string;
 begin
   UpdateModified;
 
@@ -2101,14 +2098,6 @@ begin
 
     AddUndoItem(TATEditAction.Delete, AIndexFrom, ItemFrom^.Line, ItemFrom^.LineEnds, ItemFrom^.LineState, FCommandCode);
     AddUndoItem(TATEditAction.Insert, AIndexTo, ItemTo^.Line, ItemTo^.LineEnds, ItemTo^.LineState, FCommandCode);
-  end;
-
-  NBmIndex:= Bookmarks.Find(AIndexTo);
-  if NBmIndex>=0 then
-  begin
-    BmItem:= Bookmarks.ItemPtr[NBmIndex]^;
-    SBmHint:= StrPas(BmItem.Data.Hint);
-    Bookmarks.Delete(NBmIndex);
   end;
 
   FList.Move(AIndexFrom, AIndexTo);
@@ -2127,13 +2116,6 @@ begin
 
   for i:= NLineMin to NLineMax do
     FIndexesOfEditedLines.Add(i);
-
-  if NBmIndex>=0 then
-  begin
-    BmItem.Data.LineNum:= AIndexFrom;
-    BmItem.Data.Hint:= StrNew(PChar(SBmHint));
-    Bookmarks.Add(BmItem.Data);
-  end;
 
   DoEventLog(NLineMin);
 end;
