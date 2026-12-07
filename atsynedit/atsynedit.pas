@@ -3841,7 +3841,7 @@ end;
 
 procedure TATSynEdit.DoPaintMain(C: TCanvas; ALineFrom: integer);
 var
-  NWrapIndex, NWrapIndexDummy, i: integer;
+  NWrapIndex, NWrapIndexDummy: integer;
   bRulerHandled: boolean;
 begin
   CanvasFillRect(C, Rect(0, 0, Width, Height), FColorBG); //avoid FClientW here to fill entire area
@@ -3882,11 +3882,7 @@ begin
     FOnDrawEditorBefore(Self, C, FRectMain);
 
   if FOptGutterVisible then
-  begin
-    SetLength(FGutterCoords, GetVisibleLines+1);
-    for i:= 0 to High(FGutterCoords) do
-      FGutterCoords[i].WrapIndex:= -1;
-  end
+    SetLength(FGutterCoords, GetVisibleLines+1)
   else
     FGutterCoords:= nil;
 
@@ -4261,6 +4257,8 @@ begin
       Inc(AWrapIndex);
     until false;
   finally
+    if NGutterCoordIndex<=High(FGutterCoords) then
+      FGutterCoords[NGutterCoordIndex].WrapIndex:= -1;
     DoEventAfterCalcHilite(true);
   end;
 
