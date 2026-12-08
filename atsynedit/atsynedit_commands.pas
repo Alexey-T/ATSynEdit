@@ -272,8 +272,6 @@ function IsCommandForClipboardAction(AValue: integer): boolean;
 
 procedure IsCommandForMultiCarets(AValue: integer; out AAllowMultiCarets, AMoveDown: boolean);
 
-function IsCommandDisablesFastEdit(AValue: integer): boolean;
-
 implementation
 
 function IsCommandToUndoInOneStep(AValue: integer): boolean;
@@ -347,16 +345,6 @@ begin
   end;
 end;
 
-function IsCommandDisablesFastEdit(AValue: integer): boolean;
-begin
-  case AValue of
-    cCommand_TextDuplicateLine,
-    cCommand_TextDeleteLine:
-      Result:= true;
-    else
-      Result:= false;
-  end;
-end;
 
 end.
 
