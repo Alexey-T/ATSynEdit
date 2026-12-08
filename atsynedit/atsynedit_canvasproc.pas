@@ -113,7 +113,8 @@ procedure CanvasLineEx(C: TCanvas;
 type
   TATEditorTextOutFlag = (
     Ascii, //text has only ASCII chars; allows faster string conversion on non-Windows
-    Ligatures //allow font ligatures (used on Windows only)
+    Ligatures, //allow font ligatures (used on Windows only)
+    Proportional //font is proportional; used only with Dx offsets: each char is painted separately at its X
     );
   TATEditorTextOutFlags = set of TATEditorTextOutFlag;
 
@@ -128,6 +129,9 @@ ruler numbers, corner texts, folded-marks, text hint, etc.
 - ABackColor (if not clNone) is applied to C.Brush.Color.
 - ADx (if not nil) is the array of char widths in pixels, with one item
   per UTF-16 char of AText, at least Length(AText) items.
+  The array is not passed to OS API. The text is split to fragments (see TATTextOutSplitter),
+  each fragment gets its X from the sum of previous widths, and it is painted as a simple
+  text at X:Y, w/o inter-char offsets. So the storage has no offsets too.
 
 It works in 2 modes.
 
@@ -141,6 +145,8 @@ It works in 2 modes.
    (e.g. painting of carets, painting to the bitmap of minimap tooltip).
     - ABackColor=clNone, ARect=nil, ADx=nil: simple transparent output, C.Brush is not touched,
       the caller must paint the background (and set C.Brush.Style) before.
+    - ADx<>nil: ARect (if not nil) is filled with the brush color, then the fragments
+      of the text are painted transparently.
     - otherwise: opaque output (ExtTextOut with ETO_OPAQUE),
       ARect (if not nil) is filled with the brush color, before painting the text.
 }
@@ -157,11 +163,11 @@ procedure EditorTextOut(C: TCanvas;
 type
   { TATTextOutItem }
 
-  //one collected call of EditorTextOut
+  //one collected text fragment, it must be painted at X:Y as is, w/o inter-char offsets.
+  //EditorTextOut gives one item per call, or several items if it was called with Dx offsets.
   TATTextOutItem = record
     X, Y: integer;
     Text: UnicodeString;
-    DxIndex: integer; //index in TATTextOutBatch.DxBuffer of the first Dx offset; -1 if no offsets. Use TATTextOutBatch.ItemDx.
     Flags: TATEditorTextOutFlags;
   end;
   PATTextOutItem = ^TATTextOutItem;
@@ -181,12 +187,8 @@ type
     //content; arrays are bigger than counts, they are not shrinked, to avoid mem allocs
     Items: array of TATTextOutItem;
     ItemCount: integer;
-    DxBuffer: array of Longint; //Dx offsets of all items, one after another
-    DxCount: integer;
-    //pointer to Length(Items[AIndex].Text) offsets (one per UTF-16 char), or nil
-    function ItemDx(AIndex: integer): System.PLongint; inline;
     procedure Add(const AText: UnicodeString; AX, AY: integer;
-      ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+      AFlags: TATEditorTextOutFlags);
     procedure Clear;
   end;
 
@@ -212,7 +214,6 @@ type
     cBucketCount = 64; //must be power of 2
     cMaxKeptBatches = 256; //if more keys were used, free all batches on clearing
     cInitialBatchItems = 64;
-    cInitialBatchDx = 1024;
   private
     FCanvas: TCanvas;
     FBatches: array of TATTextOutBatch;
@@ -241,10 +242,13 @@ type
     procedure EndCollect;
     //Canvas for which text-outs are collected now, or nil.
     property Canvas: TCanvas read FCanvas;
-    //Adds text-out to the batch; key is taken from params + C.Font.Name + C.Font.Style.
+    //Gives the batch (it is created if needed) for the key, which is taken
+    //from params + C.Font.Name + C.Font.Style.
+    function FindBatch(C: TCanvas; AFontSize: integer; AFontColor: TColor): TATTextOutBatch;
+    //Adds text-out to the batch; key is taken like in FindBatch.
     procedure Add(C: TCanvas; const AText: UnicodeString; AX, AY: integer;
       AFontSize: integer; AFontColor: TColor;
-      ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+      AFlags: TATEditorTextOutFlags);
     //Postpones the call of line drawing event (TATSynEdit.OnDrawLine) until Flush.
     //The event handler can paint over the text of its line, so it must be called
     //after the text is painted. AExtent is copied.
@@ -335,7 +339,8 @@ uses
     {$endif}
   {$endif}
   LCLType,
-  LCLIntf;
+  LCLIntf,
+  ATSynEdit_CharSizeArray;
 
 const
   //TextOut with bsClear is faster on Linux/macOS
@@ -416,7 +421,6 @@ function _TextOut_Windows(DC: HDC;
   X, Y: Integer;
   Rect: Types.PRect;
   const Str: UnicodeString;
-  Dx: PInteger;
   AllowLigatures: boolean
   ): boolean;
 var
@@ -441,20 +445,19 @@ begin
 
     if GetCharacterPlacementW(DC, PWChar(Str), Length(Str), 0, @CharPlaceInfo, GCP_LIGATE)<> 0 then
     begin
-      Result:= Windows.ExtTextOutW(DC, X, Y, Options or ETO_GLYPH_INDEX, Rect, Pointer(Glyphs), Length(Glyphs), Dx);
+      Result:= Windows.ExtTextOutW(DC, X, Y, Options or ETO_GLYPH_INDEX, Rect, Pointer(Glyphs), Length(Glyphs), nil);
       exit; //important
     end;
   end;
 
-  Result:= Windows.ExtTextOutW(DC, X, Y, Options, Rect, PWChar(Str), Length(Str), Dx);
+  Result:= Windows.ExtTextOutW(DC, X, Y, Options, Rect, PWChar(Str), Length(Str), nil);
 end;
 
 {$else}
 function _TextOut_Unix(Canvas: TCanvas;
   X, Y: Integer;
   constref Rect: Types.PRect;
-  const Str: string;
-  Dx: PInteger
+  const Str: string
   ): boolean;
 begin
   //ETO_CLIPPED runs more code in TGtk2WidgetSet.ExtTextOut
@@ -463,25 +466,13 @@ begin
   //  b) to fill inter-line 1px area
 
   {$ifdef USE_CAIRO}
-  if Dx=nil then
-  begin
-    if Rect<>nil then
-      CanvasFillRect(Canvas, Rect^, Canvas.Brush.Color);
-    NativeTextOut(Canvas, X, Y, Str);
-    Result:= true;
-  end
-  else
-  begin
-    Canvas.Brush.Style:= bsSolid; //2026.08: needed?
-    {
-    //CairoExtTextOut yet cannot render CJK chars, so it's disabled
-    Result:= CairoExtTextOut(Canvas, Rect^.Left, Rect^.Top, 0, Rect, PChar(Str), Length(Str), Dx);
-    }
-    Result:= ExtTextOut(Canvas.Handle, X, Y, {ETO_CLIPPED or} ETO_OPAQUE, Rect, PChar(Str), Length(Str), Dx);
-  end;
+  if Rect<>nil then
+    CanvasFillRect(Canvas, Rect^, Canvas.Brush.Color);
+  NativeTextOut(Canvas, X, Y, Str);
+  Result:= true;
   {$else}
   Canvas.Brush.Style:= bsSolid; //2026.08: needed?
-  Result:= ExtTextOut(Canvas.Handle, X, Y, {ETO_CLIPPED or} ETO_OPAQUE, Rect, PChar(Str), Length(Str), Dx);
+  Result:= ExtTextOut(Canvas.Handle, X, Y, {ETO_CLIPPED or} ETO_OPAQUE, Rect, PChar(Str), Length(Str), nil);
   {$endif}
 end;
 {$endif}
@@ -937,69 +928,242 @@ begin
 end;
 
 
-procedure _CalcCharSizesUtf8FromWidestring(const S: UnicodeString;
-  DxIn: PInteger;
-  DxInLen: integer;
-  out DxOut: TATInt32FixedArray);
-var
-  NLen, NSize, ResLen, i: integer;
-begin
-  NLen:= Min(Length(S), ATEditorMaxFixedArray);
-  DxOut:= Default(TATInt32FixedArray);
-
-  ResLen:= 0;
-  i:= 0;
-  repeat
-    Inc(i);
-    if i>NLen then Break;
-    if i>DxInLen then Break;
-
-    if (i<NLen) and
-      IsCharSurrogateHigh(S[i]) and
-      IsCharSurrogateLow(S[i+1]) then
-    begin
-      NSize:= DxIn[i-1]+DxIn[i];
-      Inc(i);
-    end
-    else
-      NSize:= DxIn[i-1];
-
-    Inc(ResLen);
-    DxOut.Len:= ResLen;
-    DxOut.Data[ResLen-1]:= NSize;
-  until false;
-end;
-
-
 //global vars to avoid mem allocs, speeds up rendering by 10-30%
 var
   ListOffsets: TATIntFixedArray;
   ListInt: TATIntFixedArray;
   Dx: TATInt32FixedArray; //must be with 'longint' items
-  {$IF not Defined(LCLWin32)}
-  DxUTF8: TATInt32FixedArray; //must be with 'longint' items
-  {$endif}
   bPartsSpaces: packed array[0..High(TATLineParts)] of boolean;
+
+
+//Paints the text at X:Y as is, with the current font and brush of canvas; no inter-char offsets.
+//DC must be C.Handle.
+procedure _TextOutPlain(C: TCanvas; DC: HDC; X, Y: integer;
+  const AText: UnicodeString; AFlags: TATEditorTextOutFlags);
+{$IF not Defined(LCLWin32)}
+var
+  Buf: string;
+  i: integer;
+{$endif}
+begin
+  {$IF Defined(LCLWin32)}
+  if TATEditorTextOutFlag.Ligatures in AFlags then
+    _TextOut_Windows(DC, X, Y, nil, AText, true)
+  else
+    Windows.TextOutW(DC, X, Y, PWChar(AText), Length(AText));
+  {$else}
+  if TATEditorTextOutFlag.Ascii in AFlags then
+  begin
+    Buf:= '';
+    SetLength(Buf, Length(AText));
+    for i:= 1 to Length(AText) do
+      Buf[i]:= chr(ord(AText[i]));
+  end
+  else
+    Buf:= UTF8Encode(AText);
+
+    {$ifdef USE_CAIRO}
+    NativeTextOut(C, X, Y, Buf);
+    {$else}
+    LCLIntf.TextOut(DC, X, Y, PChar(Buf), Length(Buf));
+    {$endif}
+  {$endif}
+end;
+
+
+{ TATTextOutSplitter }
+
+{
+Splits the text, which was given to EditorTextOut with Dx offsets (widths of chars in pixels),
+to fragments. Each fragment gets its X coord from the sum of widths of previous chars, and it is
+painted w/o the offsets, so inside the fragment the widths come from the font.
+So a fragment can have only chars, for which the editor and the font have the same idea of width:
+
+- chars of normal width (FixedSizes[]=uw_normal: ASCII, and also Cyrillic, Greek, etc)
+  go together to one fragment;
+- surrogate pair (2 WideChars) is a separate fragment, it is never broken;
+- full-width char (CJK), char of unknown width, control char: each one is a separate fragment;
+- combining char (accent) is added to the fragment of the previous char, and ends that fragment,
+  because the editor gives to the accent a cell, and the font gives to it the zero width;
+  the same for variation selectors U+FE00..U+FE0F and for emoji skin tone modifiers;
+- space is added to the fragment, if its width is the same as the width of the first char in
+  the fragment. Otherwise the space ends the fragment and it is not painted: it is the tab-char
+  or hex-displayed char, which were replaced with the space by the caller.
+  But with underlined/strikeout font (AKeepSpaces) such space is painted as a separate fragment;
+- tab-char and other whitespaces (their font width is unknown) end the fragment, they are not painted.
+
+With a proportional font (ASeparateChars) chars are not joined: each char is a separate fragment
+(only accents, variation selectors and skin tone modifiers are added to the previous char).
+Widths in Dx are rounded to pixels and the widths from the font are not, so even a word,
+painted as one fragment, is wider or narrower than the editor expects.
+}
+type
+  TATTextOutSplitter = object
+  private
+    FText: PWideChar;
+    FDx: System.PLongint;
+    FLen: integer;
+    FPos: integer; //index of next char, 1-based
+    FX: integer; //X coord of char at FPos
+    FKeepSpaces: boolean;
+    FSeparateChars: boolean;
+  public
+    procedure Init(const AText: UnicodeString; ADx: System.PLongint; AX: integer;
+      AKeepSpaces, ASeparateChars: boolean);
+    //Gives the next fragment: 1-based index of its first char, length, and X coord.
+    function Next(out AIndex, ALen, AX: integer): boolean;
+  end;
+
+procedure TATTextOutSplitter.Init(const AText: UnicodeString; ADx: System.PLongint;
+  AX: integer; AKeepSpaces, ASeparateChars: boolean);
+begin
+  FText:= PWideChar(AText);
+  FDx:= ADx;
+  FLen:= Length(AText);
+  FPos:= 1;
+  FX:= AX;
+  FKeepSpaces:= AKeepSpaces;
+  FSeparateChars:= ASeparateChars;
+end;
+
+function TATTextOutSplitter.Next(out AIndex, ALen, AX: integer): boolean;
+type
+  TKind = (Normal, Space, Skipped, Combined, Single);
+var
+  ch: WideChar;
+  Kind: TKind;
+  NWidth, NNormalWidth: integer;
+  bEnded: boolean; //fragment cannot be continued (only accents can be added)
+begin
+  AIndex:= 0;
+  ALen:= 0;
+  AX:= 0;
+  NNormalWidth:= 0;
+  bEnded:= false;
+
+  while FPos<=FLen do
+  begin
+    ch:= FText[FPos-1];
+    NWidth:= FDx[FPos-1];
+
+    if (ch>=#$D800) and (ch<=#$DBFF) and (FPos<FLen) and
+      (FText[FPos]>=#$DC00) and (FText[FPos]<=#$DFFF) then
+    begin
+      //emoji skin tone modifier U+1F3FB..U+1F3FF changes the previous emoji
+      if (ALen>0) and (ch=#$D83C) and (FText[FPos]>=#$DFFB) then
+        Inc(ALen, 2)
+      else
+      begin
+        if ALen>0 then exit(true);
+        AIndex:= FPos;
+        ALen:= 2;
+        AX:= FX;
+      end;
+      bEnded:= true;
+      Inc(FX, NWidth+FDx[FPos]);
+      Inc(FPos, 2);
+      Continue;
+    end;
+
+    if ch=' ' then
+      Kind:= TKind.Space
+    else
+    if ch=#9 then
+      Kind:= TKind.Skipped
+    else
+    if Ord(ch)<32 then
+      Kind:= TKind.Single
+    else
+    if (ch>=#$FE00) and (ch<=#$FE0F) then
+      Kind:= TKind.Combined //variation selector changes the look of previous char (text or emoji)
+    else
+    case FixedSizes[Ord(ch)] of
+      uw_normal:
+        Kind:= TKind.Normal;
+      uw_combined:
+        Kind:= TKind.Combined;
+      uw_space:
+        Kind:= TKind.Skipped;
+      else
+        Kind:= TKind.Single;
+    end;
+
+    case Kind of
+      TKind.Normal:
+        begin
+          if ALen=0 then
+          begin
+            AIndex:= FPos;
+            AX:= FX;
+            NNormalWidth:= NWidth;
+          end
+          else
+          if bEnded then
+            exit(true);
+          Inc(ALen);
+          if FSeparateChars then
+            bEnded:= true;
+        end;
+
+      TKind.Space:
+        begin
+          //width can differ by 1px from the width of a neighbour char,
+          //if the char cell has not integer width
+          if (ALen>0) and (not bEnded) and (Abs(NWidth-NNormalWidth)<=1) then
+            Inc(ALen)
+          else
+          begin
+            if ALen>0 then exit(true);
+            if FKeepSpaces then
+            begin
+              AIndex:= FPos;
+              ALen:= 1;
+              AX:= FX;
+              bEnded:= true;
+            end;
+          end;
+        end;
+
+      TKind.Skipped:
+        begin
+          if ALen>0 then exit(true);
+        end;
+
+      TKind.Combined:
+        begin
+          if ALen=0 then
+          begin
+            AIndex:= FPos;
+            AX:= FX;
+          end;
+          Inc(ALen);
+          bEnded:= true;
+        end;
+
+      TKind.Single:
+        begin
+          if ALen>0 then exit(true);
+          AIndex:= FPos;
+          ALen:= 1;
+          AX:= FX;
+          bEnded:= true;
+        end;
+    end;
+
+    Inc(FX, NWidth);
+    Inc(FPos);
+  end;
+
+  Result:= ALen>0;
+end;
 
 
 { TATTextOutBatch }
 
-function TATTextOutBatch.ItemDx(AIndex: integer): System.PLongint;
-var
-  N: integer;
-begin
-  N:= Items[AIndex].DxIndex;
-  if N>=0 then
-    Result:= @DxBuffer[N]
-  else
-    Result:= nil;
-end;
-
 procedure TATTextOutBatch.Add(const AText: UnicodeString; AX, AY: integer;
-  ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+  AFlags: TATEditorTextOutFlags);
 var
   Item: PATTextOutItem;
-  NLen, NNeeded: integer;
 begin
   if ItemCount>=Length(Items) then
     SetLength(Items, Max(TATTextOutStorage.cInitialBatchItems, ItemCount*2));
@@ -1010,20 +1174,6 @@ begin
   Item^.Y:= AY;
   Item^.Text:= AText;
   Item^.Flags:= AFlags;
-
-  if ADx=nil then
-    Item^.DxIndex:= -1
-  else
-  begin
-    //ADx usually points to the global array, which is reused for the next line, so copy it
-    NLen:= Length(AText);
-    NNeeded:= DxCount+NLen;
-    if NNeeded>Length(DxBuffer) then
-      SetLength(DxBuffer, Max(TATTextOutStorage.cInitialBatchDx, NNeeded*2));
-    Move(ADx^, DxBuffer[DxCount], NLen*SizeOf(Longint));
-    Item^.DxIndex:= DxCount;
-    DxCount:= NNeeded;
-  end;
 end;
 
 procedure TATTextOutBatch.Clear;
@@ -1034,7 +1184,6 @@ begin
   for i:= 0 to ItemCount-1 do
     Items[i].Text:= '';
   ItemCount:= 0;
-  DxCount:= 0;
 end;
 
 { TATTextOutStorage }
@@ -1140,13 +1289,18 @@ begin
   Clear;
 end;
 
+function TATTextOutStorage.FindBatch(C: TCanvas; AFontSize: integer;
+  AFontColor: TColor): TATTextOutBatch;
+begin
+  Result:= FindOrAddBatch(C.Font.Name, AFontSize, AFontColor, C.Font.Style);
+end;
+
 procedure TATTextOutStorage.Add(C: TCanvas; const AText: UnicodeString;
   AX, AY: integer; AFontSize: integer; AFontColor: TColor;
-  ADx: System.PLongint; AFlags: TATEditorTextOutFlags);
+  AFlags: TATEditorTextOutFlags);
 begin
   if AText='' then exit;
-  FindOrAddBatch(C.Font.Name, AFontSize, AFontColor, C.Font.Style).
-    Add(AText, AX, AY, ADx, AFlags);
+  FindBatch(C, AFontSize, AFontColor).Add(AText, AX, AY, AFlags);
 end;
 
 procedure TATTextOutStorage.Clear;
@@ -1232,55 +1386,19 @@ end;
 procedure TATTextOutStorage.RenderBatch(C: TCanvas; ABatch: TATTextOutBatch);
 //Paints all items of the batch, transparently.
 //C.Font is already set from the batch key; C.Brush.Style is bsClear.
-//This is the place to call low-level rendering for the whole batch.
+//This is the place to call low-level rendering for the whole batch:
+//each item is only a text at X:Y, items have no inter-char offsets.
 var
   Item: PATTextOutItem;
-  DxPtr: System.PLongint;
   DC: HDC;
   iItem: integer;
-  {$IF not Defined(LCLWin32)}
-  Buf: string;
-  i: integer;
-  {$endif}
 begin
   DC:= C.Handle; //it also applies C.Font and C.Brush to DC
 
   for iItem:= 0 to ABatch.ItemCount-1 do
   begin
     Item:= @ABatch.Items[iItem];
-    DxPtr:= ABatch.ItemDx(iItem);
-
-    {$IF Defined(LCLWin32)}
-    if (DxPtr<>nil) or (TATEditorTextOutFlag.Ligatures in Item^.Flags) then
-      _TextOut_Windows(DC, Item^.X, Item^.Y, nil, Item^.Text, DxPtr, TATEditorTextOutFlag.Ligatures in Item^.Flags)
-    else
-      Windows.TextOutW(DC, Item^.X, Item^.Y, PWChar(Item^.Text), Length(Item^.Text));
-    {$else}
-    if TATEditorTextOutFlag.Ascii in Item^.Flags then
-    begin
-      Buf:= '';
-      SetLength(Buf, Length(Item^.Text));
-      for i:= 1 to Length(Item^.Text) do
-        Buf[i]:= chr(ord(Item^.Text[i]));
-    end
-    else
-      Buf:= UTF8Encode(Item^.Text);
-
-    if DxPtr<>nil then
-    begin
-      //LCL needs Dx items per code-point, not per UTF-16 char
-      _CalcCharSizesUtf8FromWidestring(Item^.Text, DxPtr, Length(Item^.Text), DxUTF8);
-      ExtTextOut(DC, Item^.X, Item^.Y, 0, nil, PChar(Buf), Length(Buf), @DxUTF8.Data[0]);
-    end
-    else
-    begin
-      {$ifdef USE_CAIRO}
-      NativeTextOut(C, Item^.X, Item^.Y, Buf);
-      {$else}
-      LCLIntf.TextOut(DC, Item^.X, Item^.Y, PChar(Buf), Length(Buf));
-      {$endif}
-    end;
-    {$endif}
+    _TextOutPlain(C, DC, Item^.X, Item^.Y, Item^.Text, Item^.Flags);
   end;
 end;
 
@@ -1375,29 +1493,82 @@ procedure EditorTextOut(C: TCanvas;
   ADx: System.PLongint;
   AFlags: TATEditorTextOutFlags);
 var
-  bOpaque: boolean;
+  Splitter: TATTextOutSplitter;
+  Batch: TATTextOutBatch;
+  PartStr: UnicodeString;
+  PrevBrushStyle: TBrushStyle;
+  DC: HDC;
+  NIndex, NLen, NX: integer;
+  bOpaque, bCollect: boolean;
   {$IF not Defined(LCLWin32)}
   Buf: string;
   i: integer;
   {$endif}
 begin
-  bOpaque:= (ABackColor<>clNone) or (ARect<>nil) or (ADx<>nil);
   if ABackColor<>clNone then
     C.Brush.Color:= ABackColor;
   //don't set Brush.Style here for not-opaque output, causes CudaText issue #3625
 
-  //collecting mode: paint only the background now, text will be painted in EditorTextOutStorage.Flush
-  if C=EditorTextOutStorage.Canvas then
+  bCollect:= C=EditorTextOutStorage.Canvas;
+
+  //text with inter-char offsets: split it to fragments, each one is painted w/o offsets
+  if ADx<>nil then
   begin
     if ARect<>nil then
       CanvasFillRect(C, ARect^, C.Brush.Color);
-    EditorTextOutStorage.Add(C, AText, AX, AY, AFontSize, AFontColor, ADx, AFlags);
+    if AText='' then exit;
+
+    Splitter.Init(AText, ADx, AX,
+      C.Font.Style*[fsUnderline, fsStrikeOut]<>[],
+      TATEditorTextOutFlag.Proportional in AFlags);
+
+    if bCollect then
+    begin
+      Batch:= nil;
+      while Splitter.Next(NIndex, NLen, NX) do
+      begin
+        if Batch=nil then
+          Batch:= EditorTextOutStorage.FindBatch(C, AFontSize, AFontColor);
+        if NLen=Length(AText) then
+          Batch.Add(AText, NX, AY, AFlags)
+        else
+          Batch.Add(Copy(AText, NIndex, NLen), NX, AY, AFlags);
+      end;
+    end
+    else
+    begin
+      PrevBrushStyle:= C.Brush.Style;
+      C.Brush.Style:= bsClear;
+      DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+      while Splitter.Next(NIndex, NLen, NX) do
+      begin
+        if NLen=Length(AText) then
+          _TextOutPlain(C, DC, NX, AY, AText, AFlags)
+        else
+        begin
+          PartStr:= Copy(AText, NIndex, NLen);
+          _TextOutPlain(C, DC, NX, AY, PartStr, AFlags);
+        end;
+      end;
+      C.Brush.Style:= PrevBrushStyle;
+    end;
     exit;
   end;
 
+  //collecting mode: paint only the background now, text will be painted in EditorTextOutStorage.Flush
+  if bCollect then
+  begin
+    if ARect<>nil then
+      CanvasFillRect(C, ARect^, C.Brush.Color);
+    EditorTextOutStorage.Add(C, AText, AX, AY, AFontSize, AFontColor, AFlags);
+    exit;
+  end;
+
+  bOpaque:= (ABackColor<>clNone) or (ARect<>nil);
+
   {$IF Defined(LCLWin32)}
   if bOpaque then
-    _TextOut_Windows(C.Handle, AX, AY, ARect, AText, ADx, TATEditorTextOutFlag.Ligatures in AFlags)
+    _TextOut_Windows(C.Handle, AX, AY, ARect, AText, TATEditorTextOutFlag.Ligatures in AFlags)
   else
     Windows.TextOutW(C.Handle, AX, AY, PWChar(AText), Length(AText));
   {$else}
@@ -1412,15 +1583,7 @@ begin
     Buf:= UTF8Encode(AText);
 
   if bOpaque then
-  begin
-    if ADx<>nil then
-    begin
-      //LCL needs Dx items per code-point, not per UTF-16 char
-      _CalcCharSizesUtf8FromWidestring(AText, ADx, Length(AText), DxUTF8);
-      ADx:= @DxUTF8.Data[0];
-    end;
-    _TextOut_Unix(C, AX, AY, ARect, Buf, ADx);
-  end
+    _TextOut_Unix(C, AX, AY, ARect, Buf)
   else
   begin
     {$ifdef USE_CAIRO}
@@ -1431,7 +1594,6 @@ begin
   end;
   {$endif}
 end;
-
 
 procedure CanvasTextOut(C: TCanvas;
   APosX, APosY: integer;
@@ -1619,6 +1781,7 @@ procedure CanvasTextOut(C: TCanvas;
   var
     BufW: UnicodeString;
     DxPointer: PInteger;
+    Flags: TATEditorTextOutFlags = [];
   begin
     if AProps.HasAsciiNoTabs and not ATEditorOptions.TextoutNeedsOffsets then
     begin
@@ -1632,6 +1795,8 @@ procedure CanvasTextOut(C: TCanvas;
         DxPointer:= @Dx.Data[0]
       else
         DxPointer:= nil;
+      if AProps.FontProportional then
+        Include(Flags, TATEditorTextOutFlag.Proportional);
     end;
 
     C.Brush.Style:= cTextoutBrushStyle;
@@ -1644,7 +1809,8 @@ procedure CanvasTextOut(C: TCanvas;
       C.Font.Color,
       C.Brush.Color, //not clNone, to have opaque output like before
       nil,
-      DxPointer
+      DxPointer,
+      Flags
       );
   end;
   //
@@ -1681,6 +1847,8 @@ var
         DxPointer:= @Dx.Data[PartOffset]
       else
         DxPointer:= nil;
+      if AProps.FontProportional then
+        Include(Flags, TATEditorTextOutFlag.Proportional);
     end;
 
     if ATEditorOptions.DebugTiming then
@@ -1716,7 +1884,6 @@ begin
 
   ListInt:= Default(TATIntFixedArray);
   Dx:= Default(TATInt32FixedArray);
-  //no need to clear DxUTF8
   FillChar(bPartsSpaces, SizeOf(bPartsSpaces), 0);
 
   if AProps.SuperFast or (AProps.HasAsciiNoTabs and not ATEditorOptions.TextoutNeedsOffsets) then
