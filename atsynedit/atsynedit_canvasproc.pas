@@ -1406,31 +1406,14 @@ procedure TATTextOutStorage.RenderBatches(C: TCanvas);
 //Paints all batches and clears them. Events are not touched.
 var
   Batch: TATTextOutBatch;
-  PrevFontName: string;
-  PrevFontSize: integer;
-  PrevFontColor: TColor;
-  PrevFontStyles: TFontStyles;
-  PrevBrushStyle: TBrushStyle;
-  bPrevSaved: boolean;
   i: integer;
 begin
-  bPrevSaved:= false;
   try
+    C.Brush.Style:= bsClear;
     for i:= 0 to FBatchCount-1 do
     begin
       Batch:= FBatches[i];
       if Batch.ItemCount=0 then Continue;
-
-      if not bPrevSaved then
-      begin
-        bPrevSaved:= true;
-        PrevFontName:= C.Font.Name;
-        PrevFontSize:= C.Font.Size;
-        PrevFontColor:= C.Font.Color;
-        PrevFontStyles:= C.Font.Style;
-        PrevBrushStyle:= C.Brush.Style;
-        C.Brush.Style:= bsClear;
-      end;
 
       C.Font.Name:= Batch.FontName;
       C.Font.Size:= Batch.FontSize;
@@ -1442,15 +1425,6 @@ begin
   finally
     for i:= 0 to FBatchCount-1 do
       FBatches[i].Clear;
-    //the next painting code can rely on canvas props, so restore them
-    if bPrevSaved then
-    begin
-      C.Font.Name:= PrevFontName;
-      C.Font.Size:= PrevFontSize;
-      C.Font.Style:= PrevFontStyles;
-      C.Font.Color:= PrevFontColor;
-      C.Brush.Style:= PrevBrushStyle;
-    end;
   end;
 end;
 

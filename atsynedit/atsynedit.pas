@@ -3916,6 +3916,7 @@ begin
     if bTextOutCollecting then
       EditorTextOutStorage.Flush;
 
+    C.Font.Style:= [];
     if FOptGutterVisible then
       DoPaintGutter(C);
     DoPaintMargins(C);
