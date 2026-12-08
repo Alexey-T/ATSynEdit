@@ -1381,11 +1381,6 @@ var
   i: integer;
   {$endif}
 begin
-  if C.Font.Size<>AFontSize then
-    C.Font.Size:= AFontSize;
-  if C.Font.Color<>AFontColor then
-    C.Font.Color:= AFontColor;
-
   bOpaque:= (ABackColor<>clNone) or (ARect<>nil) or (ADx<>nil);
   if ABackColor<>clNone then
     C.Brush.Color:= ABackColor;
