@@ -3915,10 +3915,15 @@ begin
     DoPaintText(C, FRectMain, FCharSize, FScrollHorz, FScrollVert, NWrapIndex);
     if bTextOutCollecting then
       EditorTextOutStorage.Flush;
-
     C.Font.Style:= [];
+
     if FOptGutterVisible then
+    begin
       DoPaintGutter(C);
+      if bTextOutCollecting then
+        EditorTextOutStorage.Flush;
+    end;
+
     DoPaintMargins(C);
     DoPaintNiceScroll(C);
 
@@ -3928,7 +3933,11 @@ begin
       if Assigned(FOnDrawRuler) then
         FOnDrawRuler(Self, C, FRectRuler, bRulerHandled);
       if not bRulerHandled then
+      begin
         DoPaintRuler(C);
+        if bTextOutCollecting then
+          EditorTextOutStorage.Flush;
+      end;
     end;
 
     if Assigned(FOnDrawEditor) then
