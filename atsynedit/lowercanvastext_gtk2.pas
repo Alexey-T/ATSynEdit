@@ -185,16 +185,12 @@ begin
 end;
 
 procedure SetSourceColor(ct: pcairo_t; AColor: TColor);
-var
-  RGBColor: TColor;
 begin
-  RGBColor := ColorToRGB(AColor);
-
   cairo_set_source_rgba(
     ct,
-    CairoColors[GetRValue(RGBColor)],
-    CairoColors[GetGValue(RGBColor)],
-    CairoColors[GetBValue(RGBColor)],
+    CairoColors[GetRValue(AColor)],
+    CairoColors[GetGValue(AColor)],
+    CairoColors[GetBValue(AColor)],
     1.0
   );
 end;
