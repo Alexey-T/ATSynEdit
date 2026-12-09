@@ -25,11 +25,6 @@ uses
 type
   ECairoException = class(Exception);
 
-  QColor = record
-    R, G, B, A: Byte;
-  end;
-  PQColor = ^QColor;
-
   TFontKey = record
     Name: string;
     Size: Integer;
@@ -61,6 +56,7 @@ var
   BegunPainter: QPainterH = nil;
   BegunFont: QFontH = nil;
   BegunAscent: Integer = 0;
+  BegunPenColor: TColor = clBlack;
 
 procedure EnsureDefaultFont;
 var
@@ -173,13 +169,14 @@ end;
 procedure SetPenColor(Painter: QPainterH; AColor: TColor);
 var
   RGBColor: TColor;
-  Color: QColor;
+  Color: TQColor;
 begin
+  // TQColor from the Qt5 bindings is a 14-byte packed record; the only safe
+  // way to build it is QColor_fromRgb, exactly like LCL's ColorRefToTQColor.
+  // (A hand-made 4-byte R,G,B,A record gave garbage in ColorSpec and
+  // QPainter_setPen silently stopped drawing any glyphs.)
   RGBColor := ColorToRGB(AColor);
-  Color.R := Red(RGBColor);
-  Color.G := Green(RGBColor);
-  Color.B := Blue(RGBColor);
-  Color.A := 255;
+  QColor_fromRgb(@Color, Red(RGBColor), Green(RGBColor), Blue(RGBColor), 255);
   QPainter_setPen(Painter, @Color);
 end;
 
@@ -190,9 +187,10 @@ end;
 - LowerTextout_Begin(C): снимает свойства шрифта канвы (семейство, размер,
   стиль, цвет), находит/создаёт кэшированный QFont, применяет его и цвет
   пера к QPainter'у канвы. Вызывается один раз на серию выводов.
-- LowerTextout_Out(X, Y, S): только QPainter_drawText — никаких установок
-  свойств канвы, шрифта или пера. QPainter_drawText рисует только глифы,
-  фон за текстом не трогается (сохраняется то, что нарисовано раньше).
+- LowerTextout_Out(X, Y, S): только QPainter_drawText. Перо переустанавливается
+  из снапшота Begin (один setPen — LCL-овский FillRect фона выделения между
+  Out-ами перезаписывает перо painter'а), шрифт остаётся установленным.
+  QPainter_drawText рисует только глифы, фон за текстом не трогается.
   Y — верхняя граница текста, baseline попадает на Y + ascent основного
   шрифта (кэширован), тот же контракт, что был у NativeTextOut.
 - LowerTextout_End(): сбрасывает состояние. QPainter канвы не уничтожается
@@ -211,6 +209,7 @@ begin
   BegunPainter := nil;
   BegunFont := nil;
   BegunAscent := 0;
+  BegunPenColor := clBlack;
 
   if not C.HandleAllocated then
     exit;
@@ -238,8 +237,9 @@ begin
     BegunAscent := Ascent;
   end;
 
+  BegunPenColor := C.Font.Color;
   QPainter_setFont(BegunPainter, BegunFont);
-  SetPenColor(BegunPainter, C.Font.Color);
+  SetPenColor(BegunPainter, BegunPenColor);
 end;
 
 procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
@@ -253,6 +253,11 @@ begin
   // of a const parameter is not reliable here, so copy to a local first
   // (same as the previous NativeTextOut did).
   WS := AText;
+
+  // Re-apply the pen from the Begin snapshot: LCL CanvasFillRect (selection
+  // background) between Out calls replaces the painter pen.
+  SetPenColor(BegunPainter, BegunPenColor);
+
   QPainter_drawText(BegunPainter, AX, AY + BegunAscent, @WS);
 end;
 
