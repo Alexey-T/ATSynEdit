@@ -54,7 +54,7 @@ begin
 
   if ALigatures and not SStringHasCharsBadForLigatures(AText) then
   begin
-    NumGlyphs:= Length(AText);
+    NumGlyphs:= Min(Length(AText), Length(_Glyphs));
     _CharPlaceInfo:= Default(GCP_RESULTSW);
     _CharPlaceInfo.lStructSize:= SizeOf(_CharPlaceInfo);
     _CharPlaceInfo.lpGlyphs:= @_Glyphs[0];
