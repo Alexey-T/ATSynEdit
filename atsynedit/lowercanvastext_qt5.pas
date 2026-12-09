@@ -168,15 +168,13 @@ end;
 
 procedure SetPenColor(Painter: QPainterH; AColor: TColor);
 var
-  RGBColor: TColor;
   Color: TQColor;
 begin
   // TQColor from the Qt5 bindings is a 14-byte packed record; the only safe
   // way to build it is QColor_fromRgb, exactly like LCL's ColorRefToTQColor.
   // (A hand-made 4-byte R,G,B,A record gave garbage in ColorSpec and
   // QPainter_setPen silently stopped drawing any glyphs.)
-  RGBColor := ColorToRGB(AColor);
-  QColor_fromRgb(@Color, Red(RGBColor), Green(RGBColor), Blue(RGBColor), 255);
+  QColor_fromRgb(@Color, Red(AColor), Green(AColor), Blue(AColor), 255);
   QPainter_setPen(Painter, @Color);
 end;
 
