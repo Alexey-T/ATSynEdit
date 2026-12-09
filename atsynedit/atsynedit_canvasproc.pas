@@ -1368,9 +1368,6 @@ procedure EditorTextOut(C: TCanvas;
 var
   Splitter: TATTextOutSplitter;
   Batch: TATTextOutBatch;
-  PartStr: UnicodeString;
-  PrevBrushStyle: TBrushStyle;
-  DC: HDC;
   NIndex, NLen, NX: integer;
   bCollect: boolean;
 begin
@@ -1383,8 +1380,10 @@ begin
   //this block is called when minimap is on, and MinimapTooltip is shown
   if not bCollect then
   begin
-    C.Brush.Style:= bsClear;
-    DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+    if ABackColor<>clNone then
+      C.Brush.Style:= bsSolid
+    else
+      C.Brush.Style:= bsClear;
     C.TextOut(AX, AY, UTF8Encode(AText));
     exit;
   end;
