@@ -12,7 +12,9 @@ interface
 uses
   Graphics;
 
-procedure NativeTextOut(ACanvas: TCanvas; AX, AY: Integer; const AStr: WideString);
+procedure LowerTextout_Begin(C: TCanvas);
+procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
+procedure LowerTextout_End();
 
 implementation
 
@@ -54,6 +56,11 @@ var
   DefaultFontSize: Integer;
   DefaultFontInited: Boolean = False;
   i: Integer;
+
+  // State kept between LowerTextout_Begin and LowerTextout_End.
+  BegunPainter: QPainterH = nil;
+  BegunFont: QFontH = nil;
+  BegunAscent: Integer = 0;
 
 procedure EnsureDefaultFont;
 var
@@ -122,9 +129,9 @@ begin
   Result := -1;
 end;
 
-{ Создаёт QFont, применяет к QPainter, возвращает живые объекты для кэша.
+{ Создаёт QFont, возвращает живые объекты для кэша.
   ВАЖНО: Font и Metrics НЕ уничтожаются здесь — они передаются в кэш. }
-procedure CreateFontForContext(Painter: QPainterH; const Key: TFontKey;
+procedure CreateFontForContext(const Key: TFontKey;
   out Font: QFontH; out Metrics: QFontMetricsH; out Ascent: Integer);
 var
   Weight: Integer;
@@ -145,8 +152,6 @@ begin
   QFont_setItalic(Font, Key.Italic);
   QFont_setUnderline(Font, Key.Underline);
   QFont_setStrikeOut(Font, Key.StrikeOut);
-
-  QPainter_setFont(Painter, Font);
 
   Metrics := QFontMetrics_Create(Font);
   Ascent := QFontMetrics_ascent(Metrics);
@@ -178,50 +183,93 @@ begin
   QPainter_setPen(Painter, @Color);
 end;
 
-procedure NativeTextOut(ACanvas: TCanvas; AX, AY: Integer; const AStr: WideString);
+{
+Вывод текста через QPainter, разбитый на три процедуры, чтобы вывод каждой
+строки был максимально дёшев:
+
+- LowerTextout_Begin(C): снимает свойства шрифта канвы (семейство, размер,
+  стиль, цвет), находит/создаёт кэшированный QFont, применяет его и цвет
+  пера к QPainter'у канвы. Вызывается один раз на серию выводов.
+- LowerTextout_Out(X, Y, S): только QPainter_drawText — никаких установок
+  свойств канвы, шрифта или пера. QPainter_drawText рисует только глифы,
+  фон за текстом не трогается (сохраняется то, что нарисовано раньше).
+  Y — верхняя граница текста, baseline попадает на Y + ascent основного
+  шрифта (кэширован), тот же контракт, что был у NativeTextOut.
+- LowerTextout_End(): сбрасывает состояние. QPainter канвы не уничтожается
+  (он принадлежит LCL), кэшированные шрифты живут до финализации юнита.
+}
+
+procedure LowerTextout_Begin(C: TCanvas);
 var
   QtDC: TQtDeviceContext;
-  Painter: QPainterH;
   Key: TFontKey;
   idx: Integer;
+  NewFont: QFontH;
   Metrics: QFontMetricsH;
   Ascent: Integer;
-  WS: WideString;
-  NewFont: QFontH;
 begin
-  if not ACanvas.HandleAllocated then exit;
-  QtDC := TQtDeviceContext(ACanvas.Handle);
-  Painter := QtDC.Widget;
-  if not Assigned(Painter) then
+  BegunPainter := nil;
+  BegunFont := nil;
+  BegunAscent := 0;
+
+  if not C.HandleAllocated then
+    exit;
+
+  QtDC := TQtDeviceContext(C.Handle);
+  BegunPainter := QtDC.Widget;
+  if not Assigned(BegunPainter) then
     raise ECairoException.Create('Invalid QPainter handle in HDC');
 
-  MakeFontKey(ACanvas.Font, Key);
+  MakeFontKey(C.Font, Key);
 
   idx := FindCachedFont(Key);
-
   if idx >= 0 then
   begin
     { Быстрый путь: шрифт уже в кэше }
-    QPainter_setFont(Painter, CachedFonts[idx].Font);
-    Ascent := CachedFonts[idx].Ascent;
+    BegunFont := CachedFonts[idx].Font;
+    BegunAscent := CachedFonts[idx].Ascent;
   end
   else
   begin
     { Медленный путь: создаём шрифт и сохраняем в кэш ЖИВЫМ }
-    CreateFontForContext(Painter, Key, NewFont, Metrics, Ascent);
+    CreateFontForContext(Key, NewFont, Metrics, Ascent);
     AddCachedFont(Key, NewFont, Metrics, Ascent);
+    BegunFont := NewFont;
+    BegunAscent := Ascent;
   end;
 
-  SetPenColor(Painter, ACanvas.Font.Color);
+  QPainter_setFont(BegunPainter, BegunFont);
+  SetPenColor(BegunPainter, C.Font.Color);
+end;
 
-  WS := AStr;
-  QPainter_drawText(Painter, AX, AY + Ascent, @WS);
+procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
+var
+  WS: WideString;
+begin
+  if (BegunPainter = nil) or (AText = '') then
+    exit;
+
+  // QPainter_drawText needs a pointer to a WideString variable; taking @AText
+  // of a const parameter is not reliable here, so copy to a local first
+  // (same as the previous NativeTextOut did).
+  WS := AText;
+  QPainter_drawText(BegunPainter, AX, AY + BegunAscent, @WS);
+end;
+
+procedure LowerTextout_End();
+begin
+  { QPainter и шрифты принадлежат канве/кэшу — освобождать нечего,
+    просто сбрасываем состояние, чтобы следующий Begin был чистым. }
+  BegunPainter := nil;
+  BegunFont := nil;
+  BegunAscent := 0;
 end;
 
 initialization
   CachedCount := 0;
 
 finalization
+  LowerTextout_End();
   for i := 0 to CachedCount - 1 do
   begin
     if Assigned(CachedFonts[i].Metrics) then

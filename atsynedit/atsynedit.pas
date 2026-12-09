@@ -11799,7 +11799,10 @@ begin
   S:= Format('#%03d, %d ms', [FPaintCounter, FTickAll]);
   if FMinimapVisible then
     S+= Format(', mmap %d ms', [FTickMinimap]);
-  CanvasTextOutSimplest(C, RPlot.Right+3, ClientHeight - ATTimingIndicator.FontSize * 18 div 10, S);
+  C.TextOut(
+    RPlot.Right+3,
+    ClientHeight - ATTimingIndicator.FontSize * 18 div 10,
+    S);
 end;
 
 

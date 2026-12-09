@@ -9,7 +9,7 @@ unit ATSynEdit_CanvasProc;
 {$ScopedEnums on}
 
 {$I atsynedit_defines.inc}
-{$if defined(LCLGtk2) or defined(LCLGtk3)}
+{$if defined(LCLGtk2) or defined(LCLGtk3) or defined(LCLQt5)}
   {$define USE_CAIRO}
 {$endif}
 
@@ -270,12 +270,6 @@ var
   //and text-outs are flushed in the same DoPaintMain call which collects them.
   EditorTextOutStorage: TATTextOutStorage;
 
-//immediate text output, which bypasses EditorTextOut;
-//for the editor it's used only in DoPaintTiming, which paints after the main painting is done
-procedure CanvasTextOutSimplest(C: TCanvas; X, Y: integer; const S: string);
-procedure CanvasTextOutSimplest(C: TCanvas; X, Y: integer; const S: UnicodeString);
-procedure CanvasTextOutSimplest_PChar(C: TCanvas; X, Y: integer; Buf: PChar; Len: integer); inline;
-
 procedure CanvasTextOut(C: TCanvas;
   APosX, APosY: integer;
   const AText: UnicodeString;
@@ -341,10 +335,6 @@ uses
   LCLType,
   LCLIntf,
   ATSynEdit_CharSizeArray;
-
-const
-  //TextOut with bsClear is faster on Linux/macOS
-  cTextoutBrushStyle = {$ifdef USE_CAIRO} bsSolid {$else} bsClear {$endif};
 
 procedure UpdateWiderFlags(C: TCanvas; out Flags: TATWiderFlags);
 const
@@ -452,75 +442,8 @@ begin
 
   Result:= Windows.ExtTextOutW(DC, X, Y, Options, Rect, PWChar(Str), Length(Str), nil);
 end;
-
-{$else}
-function _TextOut_Unix(Canvas: TCanvas;
-  X, Y: Integer;
-  constref Rect: Types.PRect;
-  const Str: string
-  ): boolean;
-begin
-  //ETO_CLIPPED runs more code in TGtk2WidgetSet.ExtTextOut
-  //ETO_OPAQUE paints rect first, but it's needed
-  //  a) to fill tab-chars in selection (full width >1)
-  //  b) to fill inter-line 1px area
-
-  {$ifdef USE_CAIRO}
-  if Rect<>nil then
-    CanvasFillRect(Canvas, Rect^, Canvas.Brush.Color);
-  NativeTextOut(Canvas, X, Y, Str);
-  Result:= true;
-  {$else}
-  Canvas.Brush.Style:= bsSolid; //2026.08: needed?
-  Result:= ExtTextOut(Canvas.Handle, X, Y, {ETO_CLIPPED or} ETO_OPAQUE, Rect, PChar(Str), Length(Str), nil);
-  {$endif}
-end;
 {$endif}
 
-procedure CanvasTextOutSimplest(C: TCanvas; X, Y: integer; const S: string);
-begin
-  //don't set Brush.Style here, causes CudaText issue #3625
-  {$IF Defined(LCLWin32)}
-  Windows.TextOutA(C.Handle, X, Y, PChar(S), Length(S));
-  {$else}
-    {$ifdef USE_CAIRO}
-    NativeTextOut(C, X, Y, S);
-    {$else}
-    LCLIntf.TextOut(C.Handle, X, Y, PChar(S), Length(S));
-    {$endif}
-  {$endif}
-end;
-
-procedure CanvasTextOutSimplest(C: TCanvas; X, Y: integer; const S: UnicodeString);
-var
-  Buf: string;
-begin
-  //don't set Brush.Style here, causes CudaText issue #3625
-  {$IF Defined(LCLWin32)}
-  Windows.TextOutW(C.Handle, X, Y, PWChar(S), Length(S));
-  {$else}
-  Buf:= UTF8Encode(S);
-    {$ifdef USE_CAIRO}
-    NativeTextOut(C, X, Y, Buf);
-    {$else}
-    LCLIntf.TextOut(C.Handle, X, Y, PChar(Buf), Length(Buf));
-    {$endif}
-  {$endif}
-end;
-
-
-procedure CanvasTextOutSimplest_PChar(C: TCanvas; X, Y: integer; Buf: PChar; Len: integer); inline;
-begin
-  {$IF Defined(LCLWin32)}
-  Windows.TextOutA(C.Handle, X, Y, Buf, Len);
-  {$else}
-    {$ifdef USE_CAIRO}
-    NativeTextOut(C, X, Y, string(Buf));
-    {$else}
-    LCLIntf.TextOut(C.Handle, X, Y, Buf, Len);
-    {$endif}
-  {$endif}
-end;
 
 procedure CanvasUnprintedSpace(C: TCanvas; const ARect: TRect;
   AScale: integer; AFontColor: TColor);
@@ -940,11 +863,6 @@ var
 //DC must be C.Handle.
 procedure _TextOutPlain(C: TCanvas; DC: HDC; X, Y: integer;
   const AText: UnicodeString; AFlags: TATEditorTextOutFlags);
-{$IF not Defined(LCLWin32)}
-var
-  Buf: string;
-  i: integer;
-{$endif}
 begin
   {$IF Defined(LCLWin32)}
   if TATEditorTextOutFlag.Ligatures in AFlags then
@@ -952,20 +870,10 @@ begin
   else
     Windows.TextOutW(DC, X, Y, PWChar(AText), Length(AText));
   {$else}
-  if TATEditorTextOutFlag.Ascii in AFlags then
-  begin
-    Buf:= '';
-    SetLength(Buf, Length(AText));
-    for i:= 1 to Length(AText) do
-      Buf[i]:= chr(ord(AText[i]));
-  end
-  else
-    Buf:= UTF8Encode(AText);
-
     {$ifdef USE_CAIRO}
-    NativeTextOut(C, X, Y, Buf);
+    LowerTextout_Out(X, Y, AText);
     {$else}
-    LCLIntf.TextOut(DC, X, Y, PChar(Buf), Length(Buf));
+    C.TextOut(X, Y, UTF8Encode(AText));
     {$endif}
   {$endif}
 end;
@@ -1395,11 +1303,19 @@ var
 begin
   DC:= C.Handle; //it also applies C.Font and C.Brush to DC
 
+  {$ifdef USE_CAIRO}
+  LowerTextout_Begin(C);
+  {$endif}
+
   for iItem:= 0 to ABatch.ItemCount-1 do
   begin
     Item:= @ABatch.Items[iItem];
     _TextOutPlain(C, DC, Item^.X, Item^.Y, Item^.Text, Item^.Flags);
   end;
+
+  {$ifdef USE_CAIRO}
+  LowerTextout_End;
+  {$endif}
 end;
 
 procedure TATTextOutStorage.RenderBatches(C: TCanvas);
@@ -1474,10 +1390,6 @@ var
   DC: HDC;
   NIndex, NLen, NX: integer;
   bOpaque, bCollect: boolean;
-  {$IF not Defined(LCLWin32)}
-  Buf: string;
-  i: integer;
-  {$endif}
 begin
   if ABackColor<>clNone then
     C.Brush.Color:= ABackColor;
@@ -1546,26 +1458,13 @@ begin
   else
     Windows.TextOutW(C.Handle, AX, AY, PWChar(AText), Length(AText));
   {$else}
-  if TATEditorTextOutFlag.Ascii in AFlags then
-  begin
-    Buf:= '';
-    SetLength(Buf, Length(AText));
-    for i:= 1 to Length(AText) do
-      Buf[i]:= chr(ord(AText[i]));
-  end
-  else
-    Buf:= UTF8Encode(AText);
-
-  if bOpaque then
-    _TextOut_Unix(C, AX, AY, ARect, Buf)
-  else
-  begin
-    {$ifdef USE_CAIRO}
-    NativeTextOut(C, AX, AY, Buf);
-    {$else}
-    LCLIntf.TextOut(C.Handle, AX, AY, PChar(Buf), Length(Buf));
-    {$endif}
-  end;
+  if ARect<>nil then
+    CanvasFillRect(C, ARect^, C.Brush.Color);
+  {$ifdef USE_CAIRO}
+  LowerTextout_Out(AX, AY, AText);
+  {$else}
+  C.TextOut(AX, AY, UTF8Encode(AText));
+  {$endif}
   {$endif}
 end;
 
@@ -1772,8 +1671,6 @@ procedure CanvasTextOut(C: TCanvas;
       if AProps.FontProportional then
         Include(Flags, TATEditorTextOutFlag.Proportional);
     end;
-
-    C.Brush.Style:= cTextoutBrushStyle;
 
     EditorTextOut(C,
       BufW,
@@ -1986,8 +1883,6 @@ begin
       if bItalic then
         Inc(PartRect.Right, NDeltaForItalic);
 
-      C.Brush.Style:= cTextoutBrushStyle;
-
       _PaintPart(PartPtr);
 
       if not AProps.HasAsciiNoTabs then
@@ -2020,7 +1915,6 @@ begin
       PixOffset1:= ListInt.Data[PartOffset];
       C.Font.Color:= AProps.ColorNormalFont;
       C.Font.Style:= [];
-      C.Brush.Style:= cTextoutBrushStyle;
 
       EditorTextOut(C,
         PartStr,

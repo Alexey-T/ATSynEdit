@@ -12,7 +12,9 @@ interface
 uses
   Graphics;
 
-procedure NativeTextOut(ACanvas: TCanvas; AX, AY: Integer; const AStr: string);
+procedure LowerTextout_Begin(C: TCanvas);
+procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
+procedure LowerTextout_End();
 
 implementation
 
@@ -62,6 +64,12 @@ var
   DefaultFontInited: Boolean;
   DefaultFontName: string;
   DefaultFontHeight: Integer;
+
+  // State kept between LowerTextout_Begin and LowerTextout_End.
+  BegunCt: pcairo_t = nil;
+  BegunLayout: PPangoLayout = nil;
+  BegunFontDesc: PPangoFontDescription = nil;
+  BegunBaseline: Integer = 0;
 
 function cairo_create_context(DC: HDC): pcairo_t;
 var
@@ -192,70 +200,52 @@ begin
 end;
 
 {
-Fixes the CJK rendering bug of issue #410 (see comment 7532466941 and the
-follow-up by Alexey-T): on Linux gtk2, CJK chars were rendered as hollow
-rectangles (tofu) when the editor's mono font has no CJK glyphs, e.g.
-'DejaVu Sans Mono'. Windows and qt5/qt6 were not affected.
+Text output via a Pango layout (PangoCairo) — the fix of the CJK tofu bug
+(Alexey-T/ATSynEdit#410, comment 7532466941): cairo's "toy" text API has no
+font fallback, CJK chars missing from the editor font were drawn as notdef
+boxes. Pango performs per-run font fallback through fontconfig, like the
+LCL gtk2 widgetset itself and QPainter (qt5) do.
 
-Cause: this unit painted text via cairo_select_font_face + cairo_show_text,
-which is cairo's "toy" API: it loads exactly one font (by family name) and
-has no font fallback, so every char missing from that font is drawn as the
-notdef box.
+The API is split into three procedures so that per-string output is as
+cheap as possible:
 
-Fix: paint via a Pango layout (PangoCairo), like the LCL gtk2 widgetset
-itself does in TGtkDeviceContext.DrawTextWithColors, and like QPainter
-does on qt5 (QFont merging), which is why those widgetsets work.
-Pango performs per-run font fallback: for runs not covered by the base
-font (CJK in a Latin mono font) it automatically takes another font from
-fontconfig, so CJK is rendered with any editor font.
+- LowerTextout_Begin(C): takes a snapshot of the canvas font (family,
+  height, style, color), creates the cairo context and the pango layout,
+  applies the font description and the text color to both. Called once per
+  paint batch.
+- LowerTextout_Out(X, Y, S): only sets the layout text, reads the first
+  line's baseline and paints. Does not touch any canvas property, font,
+  or color — they are already in the layout/context. The background behind
+  the glyphs is not erased: pango_cairo_show_layout draws glyphs only,
+  so whatever was painted before (e.g. the line background fill) stays.
+  Y is the top edge of the text, the baseline lands at Y + ascent of the
+  primary font (cached per font key), the same contract NativeTextOut had.
+- LowerTextout_End(): frees the layout and the cairo context.
 
-The font is described with PangoFontDescription:
-- family from TFont.Name;
-- absolute size in pixels = Abs(TFont.Height), because the editor font is
-  sized in pixels (pango_font_description_set_absolute_size);
-- style/weight from TFont.Style.
-
-Baseline handling (NativeTextOut contract: AY is the top edge of the text,
-baseline sits at AY + ascent of the primary font):
-- Baseline is cached per font key, computed from the font metrics of the
-  selected font (pango_context_get_metrics + pango_font_metrics_get_ascent),
-  like the previous code did with cairo font extents, and like the qt5 unit
-  does with QFontMetrics_ascent. So all lines are painted on the same
-  baseline, independently of fallback fonts of the actual runs.
-- At paint time, the first line's baseline of the created layout is read
-  (pango_layout_get_iter + pango_layout_iter_get_baseline), and the layout
-  is placed so that this baseline lands exactly at AY + Baseline:
-  top edge of the layout is at AY + Baseline - LayoutBaseline.
-  Without this, a line which is fully CJK (fallback font with bigger ascent)
-  would be placed lower than ASCII lines of the same font.
+Font descriptions are cached per (name, height, bold, italic, matrix) like
+in the previous NativeTextOut, so Begin is cheap after the first call too.
 }
 
-procedure NativeTextOut(ACanvas: TCanvas; AX, AY: Integer; const AStr: string);
+procedure LowerTextout_Begin(C: TCanvas);
 var
-  ct: pcairo_t;
   m: cairo_matrix_t;
   Key: TFontKey;
   idx: Integer;
-  Layout: PPangoLayout;
   Desc: PPangoFontDescription;
   Metrics: PPangoFontMetrics;
-  Iter: PPangoLayoutIter;
-  Baseline, LayoutBaseline: Integer;
+  Baseline: Integer;
 begin
-  if AStr = '' then
-    exit;
-
-  ct := cairo_create_context(ACanvas.Handle);
+  BegunCt := cairo_create_context(C.Handle);
   try
-    cairo_get_matrix(ct, @m);
-    MakeFontKey(ACanvas.Font, m, Key);
+    cairo_get_matrix(BegunCt, @m);
+    MakeFontKey(C.Font, m, Key);
 
     idx := FindCachedFont(Key);
     if idx >= 0 then
     begin
       // Fast path: reuse the cached font description and baseline.
-      Desc := CachedFonts[idx].Desc;
-      Baseline := CachedFonts[idx].Baseline;
+      BegunFontDesc := CachedFonts[idx].Desc;
+      BegunBaseline := CachedFonts[idx].Baseline;
     end
     else
     begin
@@ -275,63 +265,119 @@ begin
       else
         pango_font_description_set_weight(Desc, PANGO_WEIGHT_NORMAL);
 
-      Baseline := 0;
-    end;
-
-    // Layout is created per call; the font description (cached or new)
-    // provides its context for the metrics of a new cache entry.
-    Layout := pango_cairo_create_layout(ct);
-    if Layout = nil then
-    begin
-      if idx < 0 then
-        pango_font_description_free(Desc);
-      raise ECairoException.Create('Cannot create pango layout');
-    end;
-
-    try
-      if idx < 0 then
+      // Layout provides the pango context for the metrics of the new entry.
+      BegunLayout := pango_cairo_create_layout(BegunCt);
+      if BegunLayout = nil then
       begin
-        // Ascent of the selected font, in pixels: the cached baseline.
-        Metrics := pango_context_get_metrics(
-          pango_layout_get_context(Layout), Desc, nil);
-        if Metrics <> nil then
-        try
-          Baseline := PANGO_PIXELS(pango_font_metrics_get_ascent(Metrics));
-        finally
-          pango_font_metrics_unref(Metrics);
-        end;
-        if Baseline <= 0 then
-          Baseline := Key.Height * 3 div 4;
-
-        AddCachedFont(Key, Desc, Baseline);
+        pango_font_description_free(Desc);
+        raise ECairoException.Create('Cannot create pango layout');
       end;
 
-      pango_layout_set_font_description(Layout, Desc);
-      pango_layout_set_text(Layout, PChar(AStr), Length(AStr));
+      pango_layout_set_font_description(BegunLayout, Desc);
 
-      // Baseline of the layout's first line, in pixels from its top edge.
-      Iter := pango_layout_get_iter(Layout);
-      if Iter <> nil then
+      // Ascent of the selected font, in pixels: the cached baseline.
+      Metrics := pango_context_get_metrics(
+        pango_layout_get_context(BegunLayout), Desc, nil);
+      Baseline := 0;
+      if Metrics <> nil then
       try
-        LayoutBaseline := PANGO_PIXELS(pango_layout_iter_get_baseline(Iter));
+        Baseline := PANGO_PIXELS(pango_font_metrics_get_ascent(Metrics));
       finally
-        pango_layout_iter_free(Iter);
-      end
-      else
-        LayoutBaseline := Baseline;
+        pango_font_metrics_unref(Metrics);
+      end;
+      if Baseline <= 0 then
+        Baseline := Key.Height * 3 div 4;
 
-      // Color must be set every time because a new Cairo context is used.
-      SetSourceColor(ct, ACanvas.Font.Color);
+      AddCachedFont(Key, Desc, Baseline);
 
-      // Place the first line's baseline at AY + Baseline.
-      cairo_move_to(ct, AX, AY + Baseline - LayoutBaseline);
-      pango_cairo_update_layout(ct, Layout);
-      pango_cairo_show_layout(ct, Layout);
-    finally
-      g_object_unref(Layout);
+      BegunFontDesc := Desc;
+      BegunBaseline := Baseline;
     end;
+
+    if BegunLayout = nil then
+    begin
+      // Fast path: create the layout and apply the cached description.
+      BegunLayout := pango_cairo_create_layout(BegunCt);
+      if BegunLayout = nil then
+        raise ECairoException.Create('Cannot create pango layout');
+
+      pango_layout_set_font_description(BegunLayout, BegunFontDesc);
+    end;
+
+    // Color must be set every time because a new Cairo context is used.
+    SetSourceColor(BegunCt, C.Font.Color);
+  except
+    LowerTextout_End();
+    raise;
+  end;
+end;
+
+procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
+var
+  Buf: string;
+  Iter: PPangoLayoutIter;
+  LayoutBaseline: Integer;
+  bAscii: boolean;
+  i: integer;
+begin
+  if (BegunLayout = nil) or (AText = '') then
+    exit;
+
+  bAscii:= true;
+  for i:= 1 to Length(AText) do
+    if Ord(AText[i])>=$80 then
+    begin
+      bAscii:= false;
+      Break;
+    end;
+
+  if bAscii then
+  begin
+    Buf:= '';
+    SetLength(Buf, Length(AText));
+    for i:= 1 to Length(AText) do
+      Buf[i]:= chr(ord(AText[i]));
+  end
+  else
+    Buf:= UTF8Encode(AText);
+
+  pango_layout_set_text(BegunLayout, PChar(Buf), Length(Buf));
+
+  // Baseline of the layout's first line, in pixels from its top edge.
+  Iter := pango_layout_get_iter(BegunLayout);
+  if Iter <> nil then
+  try
+    LayoutBaseline := PANGO_PIXELS(pango_layout_iter_get_baseline(Iter));
   finally
-    cairo_destroy(ct);
+    pango_layout_iter_free(Iter);
+  end
+  else
+    LayoutBaseline := BegunBaseline;
+
+  // Place the first line's baseline at AY + BegunBaseline.
+  // The color set in Begin is kept for the whole batch: the cairo context
+  // here is owned by this unit (created in Begin), so no one else can
+  // overwrite the source between Out calls.
+  cairo_move_to(BegunCt, AX, AY + BegunBaseline - LayoutBaseline);
+  pango_cairo_update_layout(BegunCt, BegunLayout);
+  pango_cairo_show_layout(BegunCt, BegunLayout);
+end;
+
+procedure LowerTextout_End();
+begin
+  if BegunLayout <> nil then
+  begin
+    g_object_unref(BegunLayout);
+    BegunLayout := nil;
+  end;
+
+  BegunFontDesc := nil;
+  BegunBaseline := 0;
+
+  if BegunCt <> nil then
+  begin
+    cairo_destroy(BegunCt);
+    BegunCt := nil;
   end;
 end;
 
@@ -343,6 +389,7 @@ initialization
     CairoColors[I] := I / 255;
 
 finalization
+  LowerTextout_End();
   for I := 0 to CachedCount - 1 do
     pango_font_description_free(CachedFonts[I].Desc);
 
