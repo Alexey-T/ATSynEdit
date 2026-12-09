@@ -127,6 +127,82 @@ end;
 
 { Создаёт QFont, возвращает живые объекты для кэша.
   ВАЖНО: Font и Metrics НЕ уничтожаются здесь — они передаются в кэш. }
+{ Путь 1 против дробных advance глифов. Дробный advance заставляет Qt
+  ставить следующие глифы в дробные позиции — строка из N символов
+  «расползается» на несколько пикселей относительно N*advance.
+  Средство 1 (основное): QFontPreferFullHinting — FreeType с полным
+  хинтингом квантует advance моноширинных шрифтов в целые пиксели.
+  Средство 2 (страховка): если даже с полным хинтингом advance дробный,
+  подбираем ближайший pixelSize (±2) с целым advance; не нашли —
+  оставляем исходный размер (метрики редактора не меняются без гарантии).
+  В qt6-биндингах нет qreal-метода advance для одиночного символа,
+  поэтому ширина снимается через QFontMetricsF_size() в QSizeF. }
+procedure AdjustFontSizeToIntegralAdvance(Font: QFontH);
+const
+  cMaxDelta = 2;
+var
+  Info: QFontInfoH;
+  BasePx, Px, Delta, BestPx: Integer;
+  FM: QFontMetricsFH;
+  SZ: QSizeFH;
+  WS: WideString;
+  Adv, Diff: Double;
+begin
+  QFont_setHintingPreference(Font, QFontPreferFullHinting);
+
+  Info := QFontInfo_Create(Font);
+  BasePx := QFontInfo_pixelSize(Info);
+  QFontInfo_Destroy(Info);
+  if BasePx <= 0 then
+    exit;
+
+  WS := 'M';
+  BestPx := 0;
+  for Delta := 0 to cMaxDelta do
+  begin
+    Px := BasePx + Delta;
+    QFont_setPixelSize(Font, Px);
+    FM := QFontMetricsF_Create(Font);
+    SZ := QSizeF_Create();
+    QFontMetricsF_size(FM, SZ, 0, @WS);
+    Adv := QSizeF_width(SZ);
+    QSizeF_Destroy(SZ);
+    QFontMetricsF_destroy(FM);
+    Diff := Abs(Adv - Round(Adv));
+    if Diff < 0.01 then
+    begin
+      BestPx := Px; // первый целый размер — минимальное отклонение от исходного
+      break;
+    end;
+
+    if Delta > 0 then
+    begin
+      Px := BasePx - Delta;
+      if Px > 0 then
+      begin
+        QFont_setPixelSize(Font, Px);
+        FM := QFontMetricsF_Create(Font);
+        SZ := QSizeF_Create();
+        QFontMetricsF_size(FM, SZ, 0, @WS);
+        Adv := QSizeF_width(SZ);
+        QSizeF_Destroy(SZ);
+        QFontMetricsF_destroy(FM);
+        Diff := Abs(Adv - Round(Adv));
+        if Diff < 0.01 then
+        begin
+          BestPx := Px;
+          break;
+        end;
+      end;
+    end;
+  end;
+
+  // целого размера в окне ±2 не нашлось — вернуть исходный pixelSize
+  if BestPx = 0 then
+    BestPx := BasePx;
+  QFont_setPixelSize(Font, BestPx);
+end;
+
 procedure CreateFontForContext(const Key: TFontKey;
   out Font: QFontH; out Metrics: QFontMetricsH; out Ascent: Integer);
 var
@@ -150,6 +226,13 @@ begin
   QFont_setItalic(Font, Key.Italic);
   QFont_setUnderline(Font, Key.Underline);
   QFont_setStrikeOut(Font, Key.StrikeOut);
+
+  // Путь 1 против дробных advance глифов: кернинг выключаем (ширина строки
+  // становится ровно суммой посимвольных advance) и подбираем ближайший
+  // pixelSize с целым advance. При целых advance перо не уходит с целых
+  // координат и int width() перестаёт расходиться с суммой ширин символов.
+  QFont_setKerning(Font, False);
+  AdjustFontSizeToIntegralAdvance(Font);
 
   Metrics := QFontMetrics_Create(Font);
   Ascent := QFontMetrics_ascent(Metrics);
