@@ -1290,7 +1290,9 @@ var
 begin
   DC:= C.Handle; //it also applies C.Font and C.Brush to DC
 
+  {$ifndef LCLWin32}
   LowerTextout_Begin(C);
+  {$endif}
 
   for iItem:= 0 to ABatch.ItemCount-1 do
   begin
@@ -1298,7 +1300,9 @@ begin
     _TextOutPlain(C, DC, Item^.X, Item^.Y, Item^.Text, Item^.Flags);
   end;
 
+  {$ifndef LCLWin32}
   LowerTextout_End;
+  {$endif}
 end;
 
 procedure TATTextOutStorage.RenderBatches(C: TCanvas);
