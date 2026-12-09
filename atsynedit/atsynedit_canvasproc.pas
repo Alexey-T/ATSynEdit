@@ -1372,13 +1372,22 @@ var
   PrevBrushStyle: TBrushStyle;
   DC: HDC;
   NIndex, NLen, NX: integer;
-  bOpaque, bCollect: boolean;
+  bCollect: boolean;
 begin
   if ABackColor<>clNone then
     C.Brush.Color:= ABackColor;
   //don't set Brush.Style here for not-opaque output, causes CudaText issue #3625
 
   bCollect:= C=EditorTextOutStorage.Canvas;
+
+  //this block is called when minimap is on, and MinimapTooltip is shown
+  if not bCollect then
+  begin
+    C.Brush.Style:= bsClear;
+    DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+    C.TextOut(AX, AY, UTF8Encode(AText));
+    exit;
+  end;
 
   //text with inter-char offsets: split it to fragments, each one is painted w/o offsets
   if ADx<>nil then
@@ -1391,60 +1400,25 @@ begin
       C.Font.Style*[fsUnderline, fsStrikeOut]<>[],
       TATEditorTextOutFlag.Proportional in AFlags);
 
-    if bCollect then
+    Batch:= nil;
+    while Splitter.Next(NIndex, NLen, NX) do
     begin
-      Batch:= nil;
-      while Splitter.Next(NIndex, NLen, NX) do
-      begin
-        if Batch=nil then
-          Batch:= EditorTextOutStorage.FindBatch(C, AFontSize, AFontColor);
-        if NLen=Length(AText) then
-          Batch.Add(AText, NX, AY, AFlags)
-        else
-          Batch.Add(Copy(AText, NIndex, NLen), NX, AY, AFlags);
-      end;
-    end
-    else
-    begin
-      PrevBrushStyle:= C.Brush.Style;
-      C.Brush.Style:= bsClear;
-      DC:= C.Handle; //it also applies C.Font and C.Brush to DC
-      while Splitter.Next(NIndex, NLen, NX) do
-      begin
-        if NLen=Length(AText) then
-          _TextOutPlain(C, DC, NX, AY, AText, AFlags)
-        else
-        begin
-          PartStr:= Copy(AText, NIndex, NLen);
-          _TextOutPlain(C, DC, NX, AY, PartStr, AFlags);
-        end;
-      end;
-      C.Brush.Style:= PrevBrushStyle;
+      if Batch=nil then
+        Batch:= EditorTextOutStorage.FindBatch(C, AFontSize, AFontColor);
+      if NLen=Length(AText) then
+        Batch.Add(AText, NX, AY, AFlags)
+      else
+        Batch.Add(Copy(AText, NIndex, NLen), NX, AY, AFlags);
     end;
     exit;
   end;
 
   //collecting mode: paint only the background now, text will be painted in EditorTextOutStorage.Flush
-  if bCollect then
-  begin
-    if ARect<>nil then
-      CanvasFillRect(C, ARect^, C.Brush.Color);
-    EditorTextOutStorage.Add(C, AText, AX, AY, AFontSize, AFontColor, AFlags);
-    exit;
-  end;
-
-  {$IF Defined(LCLWin32)}
-  bOpaque:= (ABackColor<>clNone) or (ARect<>nil);
-  if bOpaque then
-    _TextOut_Windows(C.Handle, AX, AY, ARect, AText, TATEditorTextOutFlag.Ligatures in AFlags)
-  else
-    Windows.TextOutW(C.Handle, AX, AY, PWChar(AText), Length(AText));
-  {$else}
-  if (ARect<>nil) and (ABackColor<>clNone) then
-    CanvasFillRect(C, ARect^, ABackColor);
-  LowerTextout_Out(AX, AY, AText);
-  {$endif}
+  if ARect<>nil then
+    CanvasFillRect(C, ARect^, C.Brush.Color);
+  EditorTextOutStorage.Add(C, AText, AX, AY, AFontSize, AFontColor, AFlags);
 end;
+
 
 procedure CanvasTextOut(C: TCanvas;
   APosX, APosY: integer;
