@@ -319,21 +319,11 @@ uses
   Math,
   LCLType,
   LCLIntf,
-  {$if defined(LCLGtk2)}
-  LowerCanvasText_Gtk2,
-  {$endif}
-  {$if defined(LCLGtk3)}
-  LowerCanvasText_Gtk3,
-  {$endif}
-  {$if defined(LCLQt5)}
-  LowerCanvasText_Qt5,
-  {$endif}
-  {$if defined(LCLQt6)}
-  LowerCanvasText_Qt6,
-  {$endif}
-  {$if defined(LCLCocoa)}
-  LowerCanvasText_Cocoa,
-  {$endif}
+  {$if defined(LCLGtk2)} LowerCanvasText_Gtk2, {$endif}
+  {$if defined(LCLGtk3)} LowerCanvasText_Gtk3, {$endif}
+  {$if defined(LCLQt5)} LowerCanvasText_Qt5, {$endif}
+  {$if defined(LCLQt6)} LowerCanvasText_Qt6, {$endif}
+  {$if defined(LCLCocoa)} LowerCanvasText_Cocoa, {$endif}
   LowerCanvas_FillRect,
   ATSynEdit_CharSizeArray;
 
