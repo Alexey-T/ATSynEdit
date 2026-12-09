@@ -69,7 +69,7 @@ implementation
 
 uses
   Types,
-  ATSynEdit_CanvasProc_FillRect,
+  LowerCanvas_FillRect,
   ATSynEdit_Commands,
   ATSynEdit_Keymap_Init;
 

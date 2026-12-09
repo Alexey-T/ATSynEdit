@@ -58,8 +58,6 @@ uses
   ATSynEdit_Keymap,
   ATSynEdit_LineParts,
   ATSynEdit_CanvasProc,
-  ATSynEdit_CanvasProc_InvRect,
-  ATSynEdit_CanvasProc_FillRect,
   ATSynEdit_Carets,
   ATSynEdit_Markers,
   ATSynEdit_Gutter,
@@ -2412,6 +2410,8 @@ uses
   Types,
   Math,
   StrUtils,
+  LowerCanvas_FillRect,
+  LowerCanvas_InvertRect,
   {$ifdef LCLGTK2}
   //Gtk2Globals,
   {$endif}

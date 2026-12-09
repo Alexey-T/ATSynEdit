@@ -269,7 +269,7 @@ implementation
 uses
   Types, Math,
   LCLType, LCLProc,
-  ATSynEdit_CanvasProc_FillRect,
+  LowerCanvas_FillRect,
   ATSynEdit_Commands;
 
 {$R *.lfm}

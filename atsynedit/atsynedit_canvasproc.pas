@@ -26,7 +26,6 @@ uses
   ATCanvasPrimitives,
   ATStringProc,
   ATStrings,
-  ATSynEdit_CanvasProc_FillRect,
   ATSynEdit_Globals,
   ATSynEdit_LineParts,
   ATSynEdit_CharSizer;
@@ -327,15 +326,16 @@ implementation
 
 uses
   Math,
+  LowerCanvas_FillRect,
   {$ifdef USE_CAIRO}
     {$if defined(LCLGtk2)}
-    ATSynEdit_CanvasProc_Text_Gtk2,
+    LowerCanvasText_Gtk2,
     {$endif}
     {$if defined(LCLGtk3)}
-    ATSynEdit_CanvasProc_Text_Gtk3,
+    LowerCanvasText_Gtk3,
     {$endif}
     {$if defined(LCLQt5)}
-    ATSynEdit_CanvasProc_Text_Qt5,
+    LowerCanvasText_Qt5,
     {$endif}
   {$endif}
   LCLType,

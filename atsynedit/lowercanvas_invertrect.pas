@@ -2,7 +2,8 @@
 Copyright (C) Alexey Torgashin, uvviewsoft.com
 License: MPL 2.0 or LGPL
 }
-unit ATSynEdit_CanvasProc_InvRect;
+
+unit LowerCanvas_InvertRect;
 
 {$mode objfpc}{$H+}
 

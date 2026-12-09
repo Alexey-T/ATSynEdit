@@ -1,4 +1,9 @@
-unit ATSynEdit_CanvasProc_Text_Qt5;
+{
+Copyright (c) 2026 Alexey Torgashin (uvviewsoft.com)
+License: MPL 2.0 or LGPL
+}
+
+unit LowerCanvasText_Qt5;
 
 {$mode objfpc}{$H+}
 
