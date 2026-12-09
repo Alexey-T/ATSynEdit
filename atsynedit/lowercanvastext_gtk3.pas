@@ -77,6 +77,16 @@ var
   BegunLayout: PPangoLayout = nil;
   BegunFontDesc: PPangoFontDescription = nil;
   BegunBaseline: Integer = 0;
+  // True when the cairo "toy" font face is selected in BegunCt with the
+  // begun font (family/size/bold/italic): ascii-only Out calls can then
+  // draw with cairo_show_text without touching pango at all.
+  BegunToyFont: Boolean = False;
+  // Parameters of the toy font face, to re-select it after a pango draw
+  // (pango_cairo_show_layout installs its own font into the context).
+  BegunToyName: string;
+  BegunToySlant: Tcairo_font_slant_t = CAIRO_FONT_SLANT_NORMAL;
+  BegunToyWeight: Tcairo_font_weight_t = CAIRO_FONT_WEIGHT_NORMAL;
+  BegunToySize: Double = 0;
 
 procedure EnsureDefaultFont;
 var
@@ -160,6 +170,30 @@ begin
     1.0);
 end;
 
+{ Selects the cairo "toy" font face (cairo_select_font_face +
+  cairo_set_font_size) for the begun font, so that ascii-only strings can
+  be drawn with cairo_show_text. The toy API resolves the font through
+  fontconfig like pango does, and cairo caches the resolved scaled font
+  internally, so the selection is paid once per font, not per Out call. }
+procedure SelectToyFont(ct: pcairo_t; const Key: TFontKey);
+begin
+  if Key.Italic then
+    BegunToySlant := CAIRO_FONT_SLANT_ITALIC
+  else
+    BegunToySlant := CAIRO_FONT_SLANT_NORMAL;
+
+  if Key.Bold then
+    BegunToyWeight := CAIRO_FONT_WEIGHT_BOLD
+  else
+    BegunToyWeight := CAIRO_FONT_WEIGHT_NORMAL;
+
+  BegunToyName := Key.Name;
+  BegunToySize := Key.Height;
+
+  cairo_select_font_face(ct, Pchar(BegunToyName), BegunToySlant, BegunToyWeight);
+  cairo_set_font_size(ct, BegunToySize);
+end;
+
 {
 Text output via a Pango layout (PangoCairo) — the fix of the CJK tofu bug
 (Alexey-T/ATSynEdit#410, comment 7532466941): cairo's "toy" text API has no
@@ -201,6 +235,7 @@ var
 begin
   Ctx := TGtk3DeviceContext(C.Handle);
   BegunOwnsContext := False;
+  BegunToyFont := False;
 
   // Reuse the existing LCL cairo context instead of creating a new one.
   BegunCt := Ctx.pcr;
@@ -282,6 +317,14 @@ begin
       pango_layout_set_font_description(BegunLayout, BegunFontDesc);
     end;
 
+    // Select the toy font face for the whole batch: ascii-only Out calls
+    // draw via cairo_show_text, all other calls switch back to the pango
+    // layout (pango_cairo_show_layout installs its own font into the
+    // context, so the toy face must be re-selected before the next
+    // ascii-only call).
+    SelectToyFont(BegunCt, Key);
+    BegunToyFont := True;
+
     // The color/source must be set before drawing.
     BegunColor := C.Font.Color;
     SetSourceColorOn(BegunCt, BegunColor);
@@ -299,7 +342,7 @@ var
   bAscii: boolean;
   i: integer;
 begin
-  if (BegunLayout = nil) or (AText = '') then
+  if (BegunCt = nil) or (AText = '') then
     exit;
 
   bAscii:= true;
@@ -309,6 +352,36 @@ begin
       bAscii:= false;
       Break;
     end;
+
+  if bAscii and BegunToyFont then
+  begin
+    // Ascii-only string: draw it with the cairo "toy" text API, without
+    // touching pango at all. The toy font face and the color are already
+    // selected in the context (Begin), cairo caches the resolved scaled
+    // font, so this is just two calls. The toy font has no fallback,
+    // but an ascii string is covered by any editor font (the code editor
+    // font is always ascii-complete).
+    // cairo_show_text places the BASELINE of the first glyph at the
+    // current point, so the baseline is set directly, without the
+    // ascent correction which the pango path needs (there cairo_move_to
+    // gives the top-left corner of the layout instead).
+    // The source color must be re-set like in the pango path: LCL gtk3
+    // draws on the same shared cairo context between Out calls.
+    Buf:= '';
+    SetLength(Buf, Length(AText));
+    for i:= 1 to Length(AText) do
+      Buf[i]:= chr(ord(AText[i]));
+
+    cairo_save(BegunCt);
+    SetSourceColorOn(BegunCt, BegunColor);
+    cairo_move_to(BegunCt, AX, AY + BegunBaseline);
+    cairo_show_text(BegunCt, Pchar(Buf));
+    cairo_restore(BegunCt);
+    exit;
+  end;
+
+  if BegunLayout = nil then
+    exit;
 
   if bAscii then
   begin
@@ -344,6 +417,15 @@ begin
   pango_cairo_update_layout(BegunCt, BegunLayout);
   pango_cairo_show_layout(BegunCt, BegunLayout);
   cairo_restore(BegunCt);
+
+  // pango_cairo_show_layout installs the pango font into the cairo
+  // context, dropping the toy font face: re-select it for the next
+  // ascii-only call.
+  if BegunToyFont then
+  begin
+    cairo_select_font_face(BegunCt, Pchar(BegunToyName), BegunToySlant, BegunToyWeight);
+    cairo_set_font_size(BegunCt, BegunToySize);
+  end;
 end;
 
 procedure LowerTextout_End();
@@ -356,6 +438,8 @@ begin
 
   BegunFontDesc := nil;
   BegunBaseline := 0;
+  BegunToyFont := False;
+  BegunToyName := '';
 
   if (BegunCt <> nil) and BegunOwnsContext then
   begin
