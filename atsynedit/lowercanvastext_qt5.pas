@@ -125,19 +125,19 @@ begin
   Result := -1;
 end;
 
-{ Создаёт QFont, возвращает живые объекты для кэша.
-  ВАЖНО: Font и Metrics НЕ уничтожаются здесь — они передаются в кэш. }
-{ Путь 1 против дробных advance глифов. Дробный advance заставляет Qt
-  ставить следующие глифы в дробные позиции — строка из N символов
-  «расползается» на несколько пикселей относительно N*advance.
-  Средство 1 (основное): QFontPreferFullHinting — FreeType с полным
-  хинтингом квантует advance моноширинных шрифтов в целые пиксели
-  (проверено на DejaVu Sans Mono: целые advance на всех px от 8 до 24).
-  Средство 2 (страховка): если даже с полным хинтингом advance дробный,
-  подбираем ближайший pixelSize (±2) с целым advance; не нашли —
-  оставляем исходный размер (метрики редактора не меняются без гарантии).
-  ВАЖНО: ширина меряется только перегрузкой QFontMetricsF_width(PWideString);
-  вариант с PWideChar (QFontMetricsF_width2) намертво виснет в libQt5Pas. }
+{ Creates a QFont, returns live objects for the cache.
+  IMPORTANT: Font and Metrics are NOT destroyed here - they are owned by the cache. }
+{ Path 1 against fractional glyph advances. A fractional advance makes Qt
+  place next glyphs at fractional positions - a string of N chars "creeps"
+  a few pixels away from N*advance.
+  Tool 1 (primary): QFontPreferFullHinting - FreeType with full hinting
+  quantizes the advance of monospaced fonts to whole pixels
+  (verified on DejaVu Sans Mono: integral advances at all px from 8 to 24).
+  Tool 2 (fallback): if the advance is still fractional with full hinting,
+  try the nearest pixelSize (+-2) with an integral advance; if not found,
+  keep the original size (editor metrics are not changed without a guarantee).
+  IMPORTANT: width is measured only via the QFontMetricsF_width(PWideString)
+  overload; the PWideChar variant (QFontMetricsF_width2) deadlocks in libQt5Pas. }
 procedure AdjustFontSizeToIntegralAdvance(Font: QFontH);
 const
   cMaxDelta = 2;
@@ -156,7 +156,7 @@ begin
   if BasePx <= 0 then
     exit;
 
-  WS := 'M'; // один WideString используется во всех замерах
+  WS := 'M'; // a single WideString used for all measurements
   BestPx := 0;
   for Delta := 0 to cMaxDelta do
   begin
@@ -168,7 +168,7 @@ begin
     Diff := Abs(Adv - Round(Adv));
     if Diff < 0.01 then
     begin
-      BestPx := Px; // первый целый размер — минимальное отклонение от исходного
+      BestPx := Px; // first integral size - closest to the original one
       break;
     end;
 
@@ -191,7 +191,7 @@ begin
     end;
   end;
 
-  // целого размера в окне ±2 не нашлось — вернуть исходный pixelSize
+  // no integral size in the +-2 window - restore the original pixelSize
   if BestPx = 0 then
     BestPx := BasePx;
   QFont_setPixelSize(Font, BestPx);
@@ -219,10 +219,11 @@ begin
   QFont_setUnderline(Font, Key.Underline);
   QFont_setStrikeOut(Font, Key.StrikeOut);
 
-  // Путь 1 против дробных advance глифов: кернинг выключаем (ширина строки
-  // становится ровно суммой посимвольных advance) и подбираем ближайший
-  // pixelSize с целым advance. При целых advance перо не уходит с целых
-  // координат и int width() перестаёт расходиться с суммой ширин символов.
+  // Path 1 against fractional glyph advances: kerning is disabled (string
+  // width becomes exactly the sum of per-char advances) and the nearest
+  // pixelSize with an integral advance is selected. With integral advances
+  // the pen never leaves integer coordinates and int width() stops
+  // diverging from the sum of char widths.
   QFont_setKerning(Font, False);
   AdjustFontSizeToIntegralAdvance(Font);
 
@@ -256,20 +257,21 @@ begin
 end;
 
 {
-Вывод текста через QPainter, разбитый на три процедуры, чтобы вывод каждой
-строки был максимально дёшев:
+Text output via QPainter, split into three procedures so that each line
+output is as cheap as possible:
 
-- LowerTextout_Begin(C): снимает свойства шрифта канвы (семейство, размер,
-  стиль, цвет), находит/создаёт кэшированный QFont, применяет его и цвет
-  пера к QPainter'у канвы. Вызывается один раз на серию выводов.
-- LowerTextout_Out(X, Y, S): только QPainter_drawText. Перо переустанавливается
-  из снапшота Begin (один setPen — LCL-овский FillRect фона выделения между
-  Out-ами перезаписывает перо painter'а), шрифт остаётся установленным.
-  QPainter_drawText рисует только глифы, фон за текстом не трогается.
-  Y — верхняя граница текста, baseline попадает на Y + ascent основного
-  шрифта (кэширован), тот же контракт, что был у NativeTextOut.
-- LowerTextout_End(): сбрасывает состояние. QPainter канвы не уничтожается
-  (он принадлежит LCL), кэшированные шрифты живут до финализации юнита.
+- LowerTextout_Begin(C): takes the font properties of the canvas (family,
+  size, style, color), finds/creates a cached QFont, applies it and the pen
+  color to the canvas QPainter. Called once per series of outputs.
+- LowerTextout_Out(X, Y, S): only QPainter_drawText. The pen is re-applied
+  from the Begin snapshot (a single setPen - LCL's FillRect of the selection
+  background between Out calls overwrites the painter pen), the font stays
+  set. QPainter_drawText draws only the glyphs, the background behind the
+  text is not touched.
+  Y is the top of the text, the baseline lands at Y + ascent of the base
+  font (cached), the same contract NativeTextOut had.
+- LowerTextout_End(): resets the state. The canvas QPainter is not destroyed
+  (it belongs to LCL), cached fonts live until unit finalization.
 }
 
 procedure LowerTextout_Begin(C: TCanvas);
@@ -299,13 +301,13 @@ begin
   idx := FindCachedFont(Key);
   if idx >= 0 then
   begin
-    { Быстрый путь: шрифт уже в кэше }
+    { Fast path: the font is already in the cache }
     BegunFont := CachedFonts[idx].Font;
     BegunAscent := CachedFonts[idx].Ascent;
   end
   else
   begin
-    { Медленный путь: создаём шрифт и сохраняем в кэш ЖИВЫМ }
+    { Slow path: create the font and store it in the cache ALIVE }
     CreateFontForContext(Key, NewFont, Metrics, Ascent);
     AddCachedFont(Key, NewFont, Metrics, Ascent);
     BegunFont := NewFont;
@@ -338,8 +340,8 @@ end;
 
 procedure LowerTextout_End();
 begin
-  { QPainter и шрифты принадлежат канве/кэшу — освобождать нечего,
-    просто сбрасываем состояние, чтобы следующий Begin был чистым. }
+  { QPainter and fonts belong to the canvas/cache - nothing to free here,
+    just reset the state so the next Begin starts clean. }
   BegunPainter := nil;
   BegunFont := nil;
   BegunAscent := 0;
