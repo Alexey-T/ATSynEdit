@@ -317,7 +317,8 @@ implementation
 
 uses
   Math,
-  LowerCanvas_FillRect,
+  LCLType,
+  LCLIntf,
   {$if defined(LCLGtk2)}
   LowerCanvasText_Gtk2,
   {$endif}
@@ -330,8 +331,10 @@ uses
   {$if defined(LCLQt6)}
   LowerCanvasText_Qt6,
   {$endif}
-  LCLType,
-  LCLIntf,
+  {$if defined(LCLCocoa)}
+  LowerCanvasText_Cocoa,
+  {$endif}
+  LowerCanvas_FillRect,
   ATSynEdit_CharSizeArray;
 
 procedure UpdateWiderFlags(C: TCanvas; out Flags: TATWiderFlags);
