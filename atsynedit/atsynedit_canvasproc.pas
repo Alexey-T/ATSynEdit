@@ -9,9 +9,6 @@ unit ATSynEdit_CanvasProc;
 {$ScopedEnums on}
 
 {$I atsynedit_defines.inc}
-{$if defined(LCLGtk2) or defined(LCLGtk3) or defined(LCLQt5)}
-  {$define USE_CAIRO}
-{$endif}
 
 interface
 
@@ -321,16 +318,17 @@ implementation
 uses
   Math,
   LowerCanvas_FillRect,
-  {$ifdef USE_CAIRO}
-    {$if defined(LCLGtk2)}
-    LowerCanvasText_Gtk2,
-    {$endif}
-    {$if defined(LCLGtk3)}
-    LowerCanvasText_Gtk3,
-    {$endif}
-    {$if defined(LCLQt5)}
-    LowerCanvasText_Qt5,
-    {$endif}
+  {$if defined(LCLGtk2)}
+  LowerCanvasText_Gtk2,
+  {$endif}
+  {$if defined(LCLGtk3)}
+  LowerCanvasText_Gtk3,
+  {$endif}
+  {$if defined(LCLQt5)}
+  LowerCanvasText_Qt5,
+  {$endif}
+  {$if defined(LCLQt6)}
+  LowerCanvasText_Qt6,
   {$endif}
   LCLType,
   LCLIntf,
@@ -870,11 +868,7 @@ begin
   else
     Windows.TextOutW(DC, X, Y, PWChar(AText), Length(AText));
   {$else}
-    {$ifdef USE_CAIRO}
-    LowerTextout_Out(X, Y, AText);
-    {$else}
-    C.TextOut(X, Y, UTF8Encode(AText));
-    {$endif}
+  LowerTextout_Out(X, Y, AText);
   {$endif}
 end;
 
@@ -1303,9 +1297,7 @@ var
 begin
   DC:= C.Handle; //it also applies C.Font and C.Brush to DC
 
-  {$ifdef USE_CAIRO}
   LowerTextout_Begin(C);
-  {$endif}
 
   for iItem:= 0 to ABatch.ItemCount-1 do
   begin
@@ -1313,9 +1305,7 @@ begin
     _TextOutPlain(C, DC, Item^.X, Item^.Y, Item^.Text, Item^.Flags);
   end;
 
-  {$ifdef USE_CAIRO}
   LowerTextout_End;
-  {$endif}
 end;
 
 procedure TATTextOutStorage.RenderBatches(C: TCanvas);
@@ -1450,21 +1440,16 @@ begin
     exit;
   end;
 
-  bOpaque:= (ABackColor<>clNone) or (ARect<>nil);
-
   {$IF Defined(LCLWin32)}
+  bOpaque:= (ABackColor<>clNone) or (ARect<>nil);
   if bOpaque then
     _TextOut_Windows(C.Handle, AX, AY, ARect, AText, TATEditorTextOutFlag.Ligatures in AFlags)
   else
     Windows.TextOutW(C.Handle, AX, AY, PWChar(AText), Length(AText));
   {$else}
-  if ARect<>nil then
-    CanvasFillRect(C, ARect^, C.Brush.Color);
-  {$ifdef USE_CAIRO}
+  if (ARect<>nil) and (ABackColor<>clNone) then
+    CanvasFillRect(C, ARect^, ABackColor);
   LowerTextout_Out(AX, AY, AText);
-  {$else}
-  C.TextOut(AX, AY, UTF8Encode(AText));
-  {$endif}
   {$endif}
 end;
 
