@@ -1,0 +1,79 @@
+{
+Copyright (c) 2026 Alexey Torgashin (uvviewsoft.com)
+License: MPL 2.0 or LGPL
+}
+
+unit LowerCanvasText_Win32;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Graphics;
+
+procedure LowerTextout_Begin(C: TCanvas);
+procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString; ALigatures: boolean);
+procedure LowerTextout_End();
+
+implementation
+
+uses
+  Windows;
+
+function SStringHasCharsBadForLigatures(const S: UnicodeString): boolean;
+var
+  i: SizeInt;
+  N: word;
+begin
+  for i:= 1 to Length(S) do
+  begin
+    N:= Ord(S[i]);
+    //Georgian chars are badly rendered (disappear) with ligatures=on on Win32
+    if (N>=$10A0) and (N<=$10FF) then
+      exit(true);
+  end;
+  Result:= false;
+end;
+
+var
+  _DC: HDC = 0;
+  _CharPlaceInfo: GCP_RESULTSW;
+  _Glyphs: array[0..255] of WideChar;
+
+procedure LowerTextout_Begin(C: TCanvas);
+begin
+  _DC:= C.Handle;
+end;
+
+procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString; ALigatures: boolean);
+var
+  NumGlyphs: UINT;
+begin
+  if AText='' then exit;
+
+  if ALigatures and not SStringHasCharsBadForLigatures(AText) then
+  begin
+    NumGlyphs:= Length(AText);
+    _CharPlaceInfo:= Default(GCP_RESULTSW);
+    _CharPlaceInfo.lStructSize:= SizeOf(_CharPlaceInfo);
+    _CharPlaceInfo.lpGlyphs:= @_Glyphs[0];
+    _CharPlaceInfo.nGlyphs:= NumGlyphs;
+
+    if GetCharacterPlacementW(_DC, PWChar(AText), Length(AText), 0, @_CharPlaceInfo, GCP_LIGATE)<>0 then
+    begin
+      Windows.ExtTextOutW(_DC, AX, AY, ETO_GLYPH_INDEX, nil{Rect}, Pointer(@_Glyphs[0]), NumGlyphs, nil);
+      exit; //important
+    end;
+  end;
+
+  Windows.TextOutW(_DC, AX, AY, PWChar(AText), Length(AText));
+end;
+
+procedure LowerTextout_End();
+begin
+  _DC:= 0;
+end;
+
+end.
+

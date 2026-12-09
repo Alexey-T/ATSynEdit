@@ -319,6 +319,7 @@ uses
   Math,
   LCLType,
   LCLIntf,
+  {$if defined(LCLWin32)} LowerCanvasText_Win32, {$endif}
   {$if defined(LCLGtk2)} LowerCanvasText_Gtk2, {$endif}
   {$if defined(LCLGtk3)} LowerCanvasText_Gtk3, {$endif}
   {$if defined(LCLQt5)} LowerCanvasText_Qt5, {$endif}
@@ -394,46 +395,6 @@ begin
       Result[i]:= ' '; //not '?', because it will render '?' above gray 'x00'
   end;
 end;
-
-
-{$IF Defined(LCLWin32)}
-//to draw font ligatures
-function _TextOut_Windows(DC: HDC;
-  X, Y: Integer;
-  Rect: Types.PRect;
-  const Str: UnicodeString;
-  AllowLigatures: boolean
-  ): boolean;
-var
-  CharPlaceInfo: GCP_RESULTSW;
-  Glyphs: array of WideChar;
-  Options: UINT;
-begin
-  //Rect=nil is used for transparent output
-  if Rect<>nil then
-    Options:= ETO_CLIPPED or ETO_OPAQUE
-  else
-    Options:= 0;
-
-  if AllowLigatures and not SStringHasCharsBadForLigatures(Str) then
-  begin
-    CharPlaceInfo:= Default(GCP_RESULTSW);
-    CharPlaceInfo.lStructSize:= SizeOf(CharPlaceInfo);
-    Glyphs:= nil;
-    SetLength(Glyphs, Length(Str));
-    CharPlaceInfo.lpGlyphs:= @Glyphs[0];
-    CharPlaceInfo.nGlyphs:= Length(Glyphs);
-
-    if GetCharacterPlacementW(DC, PWChar(Str), Length(Str), 0, @CharPlaceInfo, GCP_LIGATE)<> 0 then
-    begin
-      Result:= Windows.ExtTextOutW(DC, X, Y, Options or ETO_GLYPH_INDEX, Rect, Pointer(Glyphs), Length(Glyphs), nil);
-      exit; //important
-    end;
-  end;
-
-  Result:= Windows.ExtTextOutW(DC, X, Y, Options, Rect, PWChar(Str), Length(Str), nil);
-end;
-{$endif}
 
 
 procedure CanvasUnprintedSpace(C: TCanvas; const ARect: TRect;
@@ -848,22 +809,6 @@ var
   ListInt: TATIntFixedArray;
   Dx: TATInt32FixedArray; //must be with 'longint' items
   bPartsSpaces: packed array[0..High(TATLineParts)] of boolean;
-
-
-//Paints the text at X:Y as is, with the current font and brush of canvas; no inter-char offsets.
-//DC must be C.Handle.
-procedure _TextOutPlain(C: TCanvas; DC: HDC; X, Y: integer;
-  const AText: UnicodeString; AFlags: TATEditorTextOutFlags);
-begin
-  {$IF Defined(LCLWin32)}
-  if TATEditorTextOutFlag.Ligatures in AFlags then
-    _TextOut_Windows(DC, X, Y, nil, AText, true)
-  else
-    Windows.TextOutW(DC, X, Y, PWChar(AText), Length(AText));
-  {$else}
-  LowerTextout_Out(X, Y, AText);
-  {$endif}
-end;
 
 
 { TATTextOutSplitter }
@@ -1289,20 +1234,22 @@ var
   iItem: integer;
 begin
   DC:= C.Handle; //it also applies C.Font and C.Brush to DC
-
-  {$ifndef LCLWin32}
   LowerTextout_Begin(C);
-  {$endif}
 
   for iItem:= 0 to ABatch.ItemCount-1 do
   begin
     Item:= @ABatch.Items[iItem];
-    _TextOutPlain(C, DC, Item^.X, Item^.Y, Item^.Text, Item^.Flags);
+    LowerTextout_Out(
+      Item^.X,
+      Item^.Y,
+      Item^.Text
+      {$ifdef LCLWin32}
+      , TATEditorTextOutFlag.Ligatures in Item^.Flags
+      {$endif}
+      );
   end;
 
-  {$ifndef LCLWin32}
   LowerTextout_End;
-  {$endif}
 end;
 
 procedure TATTextOutStorage.RenderBatches(C: TCanvas);
