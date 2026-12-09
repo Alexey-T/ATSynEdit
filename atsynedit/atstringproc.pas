@@ -2156,19 +2156,25 @@ end;
 
 
 function SStringHasCharsBadForLigatures(const S: UnicodeString): boolean;
+//Georgian chars are badly rendered (disappear) with ligatures=on on Win32
 var
-  i: SizeInt;
-  N: word;
+  P: PWord;
+  Len: SizeInt;
 begin
-  for i:= 1 to Length(S) do
+  Len := Length(S);
+  P := PWord(Pointer(S));
+
+  while Len > 0 do
   begin
-    N:= Ord(S[i]);
-    //Georgian chars are badly rendered (disappear) with ligatures=on on Win32
-    if (N>=$10A0) and (N<=$10FF) then
-      exit(true);
+    if (P^ >= $10A0) and (P^ <= $10FF) then
+      Exit(True);
+    Inc(P);
+    Dec(Len);
   end;
-  Result:= false;
+
+  Result := False;
 end;
+
 
 {$push}
 {$RANGECHECKS OFF}
