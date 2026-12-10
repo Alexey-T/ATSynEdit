@@ -22,10 +22,34 @@ uses
 type
   atString = UnicodeString;
 
+{$Z1}
 type
+  TATLineEnds = (
+    None,
+    Windows,
+    Unix,
+    Mac
+    );
 
-  { TATPoint }
+  TATLineState = (
+    None,
+    Changed,
+    Added,
+    Saved
+    );
 
+  TATLineChangeKind = (
+    Edited,
+    Added,
+    Deleted,
+    DeletedAll
+    );
+
+const
+  cLineEndOsDefault = {$ifdef windows} TATLineEnds.Windows {$else} TATLineEnds.Unix {$endif};
+  cLineEndLength: array[TATLineEnds] of integer = (0, 2, 1, 1);
+
+type
   TATPoint = record
     X, Y: Int64;
     class operator =(const A, B: TATPoint): boolean;
@@ -65,33 +89,6 @@ function SConvertCaseToLower(const S: UnicodeString): UnicodeString;
 
 function StringOfCharW(ch: WideChar; Len: SizeInt): UnicodeString;
 
-{$Z1}
-type
-  TATLineEnds = (
-    None,
-    Windows,
-    Unix,
-    Mac
-    );
-
-  TATLineState = (
-    None,
-    Changed,
-    Added,
-    Saved
-    );
-
-  TATLineChangeKind = (
-    Edited,
-    Added,
-    Deleted,
-    DeletedAll
-    );
-
-const
-  cLineEndOsDefault = {$ifdef windows} TATLineEnds.Windows {$else} TATLineEnds.Unix {$endif};
-  cLineEndLength: array[TATLineEnds] of integer = (0, 2, 1, 1);
-
 const
   BoolToPlusMinusOne: array[boolean] of integer = (-1, 1);
 
@@ -116,7 +113,6 @@ function IsCharCJKPunctuation(ch: widechar): boolean; inline;
 function IsStringSpaces(const S: atString): boolean; inline;
 function IsStringSpaces(const S: atString; AFrom, ALen: SizeInt): boolean;
 
-function HexDigitToInt(ch: char): integer;
 function SBeginsWith(const S, SubStr: UnicodeString): boolean;
 function SBeginsWith(const S, SubStr: string): boolean;
 function SBeginsWith(const S: UnicodeString; ch: WideChar): boolean; inline;
@@ -135,6 +131,7 @@ function STrimRight(const S: UnicodeString): UnicodeString;
 function SGetIndentChars(const S: string): SizeInt;
 function SGetIndentChars(const S: atString): SizeInt;
 function SGetIndentCharsToOpeningBracket(const S: atString): SizeInt;
+function SGetIndentCharsBuf(P: PWideChar; ALen: SizeInt): SizeInt; inline;
 function SGetTrailingSpaceChars(const S: atString): SizeInt;
 function SGetNonSpaceLength(const S: atString): SizeInt;
 
@@ -179,7 +176,6 @@ type
   TATSetOfByte = set of byte;
 
 function SUnescapePercentEncodedString(const S: string; const AEncodableChars: TATSetOfByte): string;
-function SGetIndentCharsBuf(P: PWideChar; ALen: SizeInt): SizeInt; inline;
 
 
 implementation
@@ -1204,20 +1200,6 @@ begin
     Dec(NLen);
   end;
   Result:= false;
-end;
-
-function HexDigitToInt(ch: char): integer;
-begin
-  case ch of
-    '0'..'9':
-      Result:= Ord(ch)-Ord('0');
-    'a'..'f':
-      Result:= Ord(ch)-Ord('a')+10;
-    'A'..'F':
-      Result:= Ord(ch)-Ord('A')+10;
-    else
-      Result:= 0;
-  end;
 end;
 
 
