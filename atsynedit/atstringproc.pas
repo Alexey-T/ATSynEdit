@@ -150,8 +150,6 @@ procedure SSwapEndianWide(var S: UnicodeString);
 procedure SSwapEndianUCS4(var S: UCS4String); inline;
 procedure SAddStringToHistory(const S: string; List: TStrings; MaxItems: integer);
 
-procedure TrimStringList(L: TStringList); inline;
-
 procedure SDeleteFrom(var s: string; const SFrom: string); inline;
 procedure SDeleteFrom(var s: UnicodeString; const SFrom: UnicodeString); inline;
 procedure SDeleteFromEol(var S: string);
@@ -169,14 +167,12 @@ procedure SDeleteAndInsert(var AStr: UnicodeString; AFromPos, ACount: SizeInt; c
 procedure SDeleteHtmlTags(var S: string);
 procedure SFixGreekTextAfterCaseConversion(var S: UnicodeString; ALastCharIsWordEdge: boolean);
 procedure SCompressRepeatingSpacesAndEols(var S: string);
-
 function SCalcHashQword(const S: string): QWord;
 
 type
   TATSetOfByte = set of byte;
 
 function SUnescapePercentEncodedString(const S: string; const AEncodableChars: TATSetOfByte): string;
-
 
 implementation
 
@@ -513,14 +509,6 @@ begin
     Result:= Copy(S, 1, i-1);
     Delete(S, 1, i);
   end;
-end;
-
-
-procedure TrimStringList(L: TStringList);
-begin
-  //dont do "while", we need correct last empty lines
-  if (L.Count>0) and (L[L.Count-1]='') then
-    L.Delete(L.Count-1);
 end;
 
 
