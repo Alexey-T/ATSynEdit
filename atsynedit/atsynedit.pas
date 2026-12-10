@@ -8165,11 +8165,13 @@ var
   //
 begin
   if not OptMouseEnableAll then exit;
+  //set the cursor before inherited, which calls OnMouseMove,
+  //so the handler can set its own cursor
+  UpdateCursor;
   inherited;
 
   PntCoord:= ATPoint(X, Y);
   PntText:= Point(-1, -1);
-  UpdateCursor;
 
   //RectMainCopy is to handle auto-scrolling in CudaText Distraction-Free mode,
   //when FRectMain occupies the very bottom (and very left) of the screen
