@@ -39,16 +39,32 @@
         <UnitName Value="ATStringProc"/>
       </Item>
       <Item>
+        <Filename Value="atstringproc_arrays.pas"/>
+        <UnitName Value="ATStringProc_Arrays"/>
+      </Item>
+      <Item>
         <Filename Value="atstringproc_textbuffer.pas"/>
         <UnitName Value="ATStringProc_TextBuffer"/>
+      </Item>
+      <Item>
+        <Filename Value="atstringproc_wordjump.pas"/>
+        <UnitName Value="ATStringProc_WordJump"/>
+      </Item>
+      <Item>
+        <Filename Value="atstringproc_htmlcolor.pas"/>
+        <UnitName Value="ATStringProc_HtmlColor"/>
+      </Item>
+      <Item>
+        <Filename Value="atstringproc_separator.pas"/>
+        <UnitName Value="ATStringProc_Separator"/>
       </Item>
       <Item>
         <Filename Value="atstringproc_utf8detect.pas"/>
         <UnitName Value="ATStringProc_UTF8Detect"/>
       </Item>
       <Item>
-        <Filename Value="atstringproc_wordjump.pas"/>
-        <UnitName Value="ATStringProc_WordJump"/>
+        <Filename Value="atstringproc_utf8decode.pas"/>
+        <UnitName Value="ATStringProc_UTF8Decode"/>
       </Item>
       <Item>
         <Filename Value="atstrings.pas"/>
@@ -109,10 +125,6 @@
       <Item>
         <Filename Value="atsynedit_finder.pas"/>
         <UnitName Value="ATSynEdit_Finder"/>
-      </Item>
-      <Item>
-        <Filename Value="atstringproc_htmlcolor.pas"/>
-        <UnitName Value="ATStringProc_HtmlColor"/>
       </Item>
       <Item>
         <Filename Value="atsynedit_colors.pas"/>
@@ -179,14 +191,6 @@
         <UnitName Value="ATSynEdit_LineParts"/>
       </Item>
       <Item>
-        <Filename Value="atstringproc_separator.pas"/>
-        <UnitName Value="ATStringProc_Separator"/>
-      </Item>
-      <Item>
-        <Filename Value="atstringproc_utf8decode.pas"/>
-        <UnitName Value="ATStringProc_UTF8Decode"/>
-      </Item>
-      <Item>
         <Filename Value="atsynedit_globals.pas"/>
         <UnitName Value="ATSynEdit_Globals"/>
       </Item>
@@ -197,10 +201,6 @@
       <Item>
         <Filename Value="atsynedit_scrollbar.pas"/>
         <UnitName Value="ATSynEdit_Scrollbar"/>
-      </Item>
-      <Item>
-        <Filename Value="atstringproc_arrays.pas"/>
-        <UnitName Value="ATStringProc_Arrays"/>
       </Item>
       <Item>
         <Filename Value="atsynedit_tabhelper.pas"/>
