@@ -47,6 +47,7 @@ type
   TCachedFont = record
     Key: TFontKey;
     Font: CTFontRef;      // retained, released in unit finalization
+    Attrs: CFDictionaryRef; // (kCTFontAttributeName: Font), the attributes of each drawn string
     Ascent: Integer;
     UnderlinePos: Integer;  // distance from baseline down to the underline (positive)
     UnderlineThick: Integer;
@@ -57,18 +58,16 @@ type
 var
   CachedFonts: array[0..MaxCachedFonts - 1] of TCachedFont;
   CachedCount: Integer = 0;
-  i: Integer;
 
   // State kept between LowerTextout_Begin and LowerTextout_End.
-  BegunContext: TCocoaContext = nil;
+  BegunCG: CGContextRef = nil; // not nil: its graphics state is saved, LowerTextout_End restores it
+  BegunHeight: Integer = 0;
   BegunFont: CTFontRef = nil;
+  BegunAttrs: CFDictionaryRef = nil;
   BegunAscent: Integer = 0;
   BegunUnderlinePos: Integer = 0;
-  BegunUnderlineThick: Integer = 0;
   BegunStrikeoutPos: Integer = 0;
-  BegunAntialiased: Boolean = True;
   BegunStyle: TFontStyles = [];
-  BegunColor: TColor = clBlack;
 
 procedure MakeFontKey(AFont: TFont; out Key: TFontKey);
 begin
@@ -108,20 +107,31 @@ end;
   LCL itself passes TCocoaFont.Font into kCTFontAttributeName).
   The NSFont pointer is retained: the canvas can free its TCocoaFont at any
   time, the cache must not hold a dangling pointer. }
+procedure ClearCachedFonts;
+var
+  j: Integer;
+begin
+  for j := 0 to CachedCount - 1 do
+  begin
+    if CachedFonts[j].Attrs <> nil then
+      CFRelease(CachedFonts[j].Attrs);
+    if CachedFonts[j].Font <> nil then
+      CFRelease(CachedFonts[j].Font);
+  end;
+  CachedCount := 0;
+end;
+
 procedure AddCachedFont(const Key: TFontKey; ADC: TCocoaContext);
 var
   CocoaFont: TCocoaFont;
   CTFont: CTFontRef;
-  j: Integer;
+  Keys: array[0..0] of Pointer;
+  Values: array[0..0] of Pointer;
+  Attrs: CFDictionaryRef;
 begin
   // cache is full (e.g. after zooming through many sizes): drop all entries
   if CachedCount >= MaxCachedFonts then
-  begin
-    for j := 0 to CachedCount - 1 do
-      if CachedFonts[j].Font <> nil then
-        CFRelease(CachedFonts[j].Font);
-    CachedCount := 0;
-  end;
+    ClearCachedFonts;
 
   CocoaFont := ADC.Font;
   if not Assigned(CocoaFont) then
@@ -129,8 +139,18 @@ begin
 
   CTFont := CTFontRef(CocoaFont.Font);
 
+  // the attributes depend on the font only, so the dictionary is made once
+  // per font, not once per drawn string
+  Keys[0] := Pointer(kCTFontAttributeName);
+  Values[0] := Pointer(CTFont);
+  Attrs := CFDictionaryCreate(kCFAllocatorDefault, @Keys[0], @Values[0], 1,
+    @kCFTypeDictionaryKeyCallBacks, @kCFTypeDictionaryValueCallBacks);
+  if Attrs = nil then
+    Exit;
+
   CachedFonts[CachedCount].Key := Key;
   CachedFonts[CachedCount].Font := CTFontRef(CFRetain(CocoaFont.Font));
+  CachedFonts[CachedCount].Attrs := Attrs;
   CachedFonts[CachedCount].Ascent := Round(CTFontGetAscent(CTFont));
 
   // CTFontGetUnderlinePosition returns a negative value (below baseline),
@@ -167,12 +187,17 @@ Text output via CoreText, split into three procedures so that each line
 output is as cheap as possible (the same contract as in LowerCanvasText_Qt5/Qt6):
 
 - LowerTextout_Begin(C): takes the font properties of the canvas (family,
-  size, style, color), finds/creates a cached font record, snapshots the CG
-  context of the canvas. Called once per series of outputs.
+  size, style, color), finds/creates a cached font record, saves the
+  graphics state of the CG context of the canvas and sets all that is the
+  same for every string: flipped coordinates, antialiasing, color, line
+  width. Called once per series of outputs.
 - LowerTextout_Out(X, Y, S): draws the string with CoreText.
   Y is the top of the text, the baseline lands at Y + ascent of the base
   font (cached), the same contract NativeTextOut had.
-- LowerTextout_End(): resets the state. The CG context belongs to LCL,
+  It must not leave the graphics state changed, and the caller must not
+  paint anything else on the canvas between Begin and End.
+- LowerTextout_End(): restores the graphics state and resets the unit state.
+  It must be called after each Begin. The CG context belongs to LCL,
   cached fonts live until unit finalization.
 
 Path 2 against fractional glyph advances (CoreText has no hinting, advances
@@ -205,13 +230,12 @@ positions are fed into CTFontDrawGlyphs.
 procedure LowerTextout_Begin(C: TCanvas);
 var
   CocoaDC: TCocoaContext;
+  CG: CGContextRef;
   Key: TFontKey;
   idx: Integer;
 begin
-  BegunContext := nil;
-  BegunFont := nil;
-  BegunAscent := 0;
-  BegunColor := clBlack;
+  // Begin without End: restore the graphics state saved by the previous Begin
+  LowerTextout_End();
 
   if not C.HandleAllocated then
     exit;
@@ -220,7 +244,9 @@ begin
     raise ECocoaTextException.Create('Invalid Cocoa context handle in HDC');
   CocoaDC := TCocoaContext(C.Handle);
 
-  BegunContext := CocoaDC;
+  CG := CocoaDC.CGContext;
+  if not Assigned(CG) then
+    exit;
 
   MakeFontKey(C.Font, Key);
 
@@ -233,30 +259,38 @@ begin
     AddCachedFont(Key, CocoaDC);
     idx := FindCachedFont(Key);
     if idx < 0 then
-    begin
-      BegunContext := nil;
       exit;
-    end;
   end;
   { Fast path: the font is already in the cache }
 
   BegunFont := CachedFonts[idx].Font;
+  BegunAttrs := CachedFonts[idx].Attrs;
   BegunAscent := CachedFonts[idx].Ascent;
   BegunUnderlinePos := CachedFonts[idx].UnderlinePos;
-  BegunUnderlineThick := CachedFonts[idx].UnderlineThick;
   BegunStrikeoutPos := CachedFonts[idx].StrikeoutPos;
-  BegunAntialiased := CachedFonts[idx].Antialiased;
   BegunStyle := C.Font.Style;
+  BegunHeight := CocoaDC.Size.cy;
 
-  BegunColor := C.Font.Color;
+  // All of the graphics state is the same for every string of the series,
+  // so it is saved and set here once, and restored in LowerTextout_End.
+  CGContextSaveGState(CG);
+  BegunCG := CG;
+
+  // replicate the coordinate flip of TCocoaContext.TextOut:
+  // after it, Y grows down and the text position is given as
+  // Height - AY - ascent (the same formula LCL uses with
+  // FSize.Height and Font.Font.ascender)
+  CGContextTranslateCTM(CG, 0, BegunHeight);
+  CGContextScaleCTM(CG, 1, -1);
+  CGContextSetTextMatrix(CG, CGAffineTransformIdentity);
+  CGContextSetShouldAntialias(CG, CBool(CachedFonts[idx].Antialiased));
+  SetFillColor(CG, C.Font.Color);
+  CGContextSetLineWidth(CG, CachedFonts[idx].UnderlineThick);
 end;
 
 procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
 var
   Str: CFStringRef;
-  Keys: array[0..0] of Pointer;
-  Values: array[0..0] of Pointer;
-  AttrDict: CFDictionaryRef;
   AttrStr: CFAttributedStringRef;
   CoreLine: CTLineRef;
   Runs: CFArrayRef;
@@ -269,137 +303,107 @@ var
   j: Integer;
   CumX: Double;
   YPrime, BaseY: CGFloat;
-  ContextHeight: Integer;
   CG: CGContextRef;
   RunFont: CTFontRef;
 begin
-  if (BegunContext = nil) or (AText = '') then
+  CG := BegunCG;
+  if (CG = nil) or (AText = '') then
     exit;
 
-  CG := BegunContext.CGContext;
-  if not Assigned(CG) then
-    exit;
-
+  // The string, the attributed string and the line are made from the text,
+  // so they are created (and must be released) for each call.
+  // The attributed string copies the text and the line keeps all it needs,
+  // so each source object is released as soon as the next one is created.
   Str := CFStringCreateWithCharacters(kCFAllocatorDefault,
     UniCharPtr(@AText[1]), Length(AText));
   if Str = nil then
     exit;
+  AttrStr := CFAttributedStringCreate(kCFAllocatorDefault, Str, BegunAttrs);
+  CFRelease(Str);
+  if AttrStr = nil then
+    exit;
+  CoreLine := CTLineCreateWithAttributedString(AttrStr);
+  CFRelease(AttrStr);
+  if CoreLine = nil then
+    exit;
+
   try
-    Keys[0] := Pointer(kCTFontAttributeName);
-    Values[0] := Pointer(BegunFont);
-    AttrDict := CFDictionaryCreate(kCFAllocatorDefault, @Keys[0], @Values[0], 1,
-      @kCFTypeDictionaryKeyCallBacks, @kCFTypeDictionaryValueCallBacks);
-    if AttrDict = nil then
-      exit;
-    try
-      AttrStr := CFAttributedStringCreate(kCFAllocatorDefault, Str, AttrDict);
-      if AttrStr = nil then
-        exit;
-      try
-        CoreLine := CTLineCreateWithAttributedString(AttrStr);
-        if CoreLine = nil then
-          exit;
-        try
-          CGContextSaveGState(CG);
-          try
-            // replicate the coordinate flip of TCocoaContext.TextOut:
-            // after it, Y grows down and the text position is given as
-            // Height - AY - ascent (the same formula LCL uses with
-            // FSize.Height and Font.Font.ascender)
-            ContextHeight := BegunContext.Size.cy;
-            CGContextTranslateCTM(CG, 0, ContextHeight);
-            CGContextScaleCTM(CG, 1, -1);
-            YPrime := ContextHeight - AY - BegunAscent;
-            CGContextSetTextMatrix(CG, CGAffineTransformIdentity);
-            CGContextSetTextPosition(CG, AX, YPrime);
-            BaseY := 0; // all positions are relative to the text position
+    YPrime := BegunHeight - AY - BegunAscent;
+    CGContextSetTextPosition(CG, AX, YPrime);
+    BaseY := 0; // all positions are relative to the text position
 
-            CGContextSetShouldAntialias(CG, CBool(BegunAntialiased));
+    Runs := CTLineGetGlyphRuns(CoreLine);
+    RunCount := CFArrayGetCount(Runs);
+    CumX := 0;
+    for RunIdx := 0 to RunCount - 1 do
+    begin
+      CurRun := CTRunRef(CFArrayGetValueAtIndex(Runs, RunIdx));
+      CurGlyphCount := CTRunGetGlyphCount(CurRun);
+      if CurGlyphCount <= 0 then
+        Continue;
 
-            SetFillColor(CG, BegunColor);
+      SetLength(Glyphs, CurGlyphCount);
+      CTRunGetGlyphs(CurRun, CFRangeMake(0, 0), @Glyphs[0]);
 
-            Runs := CTLineGetGlyphRuns(CoreLine);
-            RunCount := CFArrayGetCount(Runs);
-            CumX := 0;
-            for RunIdx := 0 to RunCount - 1 do
-            begin
-              CurRun := CTRunRef(CFArrayGetValueAtIndex(Runs, RunIdx));
-              CurGlyphCount := CTRunGetGlyphCount(CurRun);
-              if CurGlyphCount <= 0 then
-                Continue;
+      SetLength(Advances, CurGlyphCount);
+      CTRunGetAdvances(CurRun, CFRangeMake(0, 0), @Advances[0]);
 
-              SetLength(Glyphs, CurGlyphCount);
-              CTRunGetGlyphs(CurRun, CFRangeMake(0, 0), @Glyphs[0]);
-
-              SetLength(Advances, CurGlyphCount);
-              CTRunGetAdvances(CurRun, CFRangeMake(0, 0), @Advances[0]);
-
-              // Path 2: each glyph origin is the sum of the per-glyph ROUNDED
-              // advances - a deterministic integer pixel grid. This mirrors
-              // LCL's own TCocoaContext.TextOut with CharsDelta (integer
-              // inter-char deltas from the editor) and matches the editor's
-              // column grid exactly: the editor measures a monospaced char as
-              // Round(advance) and places column i at X + i*charWidth.
-              // Rounding the cumulative sum instead would drift from the
-              // editor grid by up to N*0.5 px on long lines.
-              SetLength(Positions, CurGlyphCount);
-              for j := 0 to CurGlyphCount - 1 do
-              begin
-                Positions[j].x := CumX;
-                Positions[j].y := BaseY;
-                CumX := CumX + Advances[j].width;
-              end;
-
-              RunFont := CTFontRef(CFDictionaryGetValue(CTRunGetAttributes(CurRun),
-                kCTFontAttributeName));
-              if RunFont = nil then
-                RunFont := BegunFont;
-              CTFontDrawGlyphs(RunFont, @Glyphs[0], @Positions[0],
-                CurGlyphCount, CG);
-            end;
-
-            // underline/strikeout are not drawn by CTFontDrawGlyphs,
-            // paint them manually like LCL does;
-            // in the flipped coordinates Y grows down from the baseline,
-            // so the underline is at +UnderlinePos
-            if (fsUnderline in BegunStyle) or (fsStrikeOut in BegunStyle) then
-            begin
-              CGContextSetLineWidth(CG, BegunUnderlineThick);
-              if fsUnderline in BegunStyle then
-              begin
-                CGContextMoveToPoint(CG, AX, YPrime + BegunUnderlinePos);
-                CGContextAddLineToPoint(CG, AX + Round(CumX), YPrime + BegunUnderlinePos);
-              end;
-              if fsStrikeOut in BegunStyle then
-              begin
-                CGContextMoveToPoint(CG, AX, YPrime + BegunStrikeoutPos);
-                CGContextAddLineToPoint(CG, AX + Round(CumX), YPrime + BegunStrikeoutPos);
-              end;
-              CGContextStrokePath(CG);
-            end;
-          finally
-            CGContextRestoreGState(CG);
-          end;
-        finally
-          CFRelease(CoreLine);
-        end;
-      finally
-        CFRelease(AttrStr);
+      // Path 2: each glyph origin is the sum of the per-glyph ROUNDED
+      // advances - a deterministic integer pixel grid. This mirrors
+      // LCL's own TCocoaContext.TextOut with CharsDelta (integer
+      // inter-char deltas from the editor) and matches the editor's
+      // column grid exactly: the editor measures a monospaced char as
+      // Round(advance) and places column i at X + i*charWidth.
+      // Rounding the cumulative sum instead would drift from the
+      // editor grid by up to N*0.5 px on long lines.
+      SetLength(Positions, CurGlyphCount);
+      for j := 0 to CurGlyphCount - 1 do
+      begin
+        Positions[j].x := CumX;
+        Positions[j].y := BaseY;
+        CumX := CumX + Advances[j].width;
       end;
-    finally
-      CFRelease(AttrDict);
+
+      RunFont := CTFontRef(CFDictionaryGetValue(CTRunGetAttributes(CurRun),
+        kCTFontAttributeName));
+      if RunFont = nil then
+        RunFont := BegunFont;
+      CTFontDrawGlyphs(RunFont, @Glyphs[0], @Positions[0],
+        CurGlyphCount, CG);
+    end;
+
+    // underline/strikeout are not drawn by CTFontDrawGlyphs,
+    // paint them manually like LCL does;
+    // in the flipped coordinates Y grows down from the baseline,
+    // so the underline is at +UnderlinePos
+    if (fsUnderline in BegunStyle) or (fsStrikeOut in BegunStyle) then
+    begin
+      if fsUnderline in BegunStyle then
+      begin
+        CGContextMoveToPoint(CG, AX, YPrime + BegunUnderlinePos);
+        CGContextAddLineToPoint(CG, AX + Round(CumX), YPrime + BegunUnderlinePos);
+      end;
+      if fsStrikeOut in BegunStyle then
+      begin
+        CGContextMoveToPoint(CG, AX, YPrime + BegunStrikeoutPos);
+        CGContextAddLineToPoint(CG, AX + Round(CumX), YPrime + BegunStrikeoutPos);
+      end;
+      CGContextStrokePath(CG);
     end;
   finally
-    CFRelease(Str);
+    CFRelease(CoreLine);
   end;
 end;
 
 procedure LowerTextout_End();
 begin
-  { The CG context belongs to LCL, fonts are retained by the cache -
-    nothing to free here, just reset the state so the next Begin is clean. }
-  BegunContext := nil;
+  { Restore the graphics state saved in LowerTextout_Begin. The CG context
+    belongs to LCL, fonts are retained by the cache - nothing to free here. }
+  if BegunCG <> nil then
+    CGContextRestoreGState(BegunCG);
+  BegunCG := nil;
   BegunFont := nil;
+  BegunAttrs := nil;
   BegunAscent := 0;
   BegunStyle := [];
 end;
@@ -409,9 +413,6 @@ initialization
 
 finalization
   LowerTextout_End();
-  for i := 0 to CachedCount - 1 do
-    if CachedFonts[i].Font <> nil then
-      CFRelease(CachedFonts[i].Font);
-  CachedCount := 0;
+  ClearCachedFonts;
 
 end.
