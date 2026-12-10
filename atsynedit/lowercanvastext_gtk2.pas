@@ -37,13 +37,14 @@ var
 type
   ECairoException = class(Exception);
 
-  // Cache key for font state and context matrix.
+  // Cache key for the font state, like the gtk3 unit. The context matrix
+  // is not part of the key: the cached items (pango description, baseline)
+  // do not depend on it, and the editor never rotates text.
   TFontKey = record
     Name: string;
     Height: Integer;
     Bold: Boolean;
     Italic: Boolean;
-    mxx, mxy, myx, myy, mx0, my0: Double;
   end;
 
   // Cached pango font description (for the layout) and baseline of the
@@ -123,36 +124,29 @@ begin
   end;
 end;
 
-procedure MakeFontKey(AFont: TFont; const Matrix: cairo_matrix_t; out Key: TFontKey);
+function MakeFontKey(AFont: TFont): TFontKey;
 begin
-  Key.Bold := fsBold in AFont.Style;
-  Key.Italic := fsItalic in AFont.Style;
+  Result.Bold := fsBold in AFont.Style;
+  Result.Italic := fsItalic in AFont.Style;
 
   if AFont.IsDefault or (AFont.Name = '') then
   begin
     EnsureDefaultFont;
-    Key.Name := DefaultFontName;
+    Result.Name := DefaultFontName;
   end
   else
-    Key.Name := AFont.Name;
+    Result.Name := AFont.Name;
 
   if AFont.Height = 0 then
   begin
     EnsureDefaultFont;
-    Key.Height := DefaultFontHeight;
+    Result.Height := DefaultFontHeight;
   end
   else
-    Key.Height := Abs(AFont.Height);
+    Result.Height := Abs(AFont.Height);
 
-  if Key.Height <= 0 then
-    Key.Height := 10;
-
-  Key.mxx := Matrix.xx;
-  Key.mxy := Matrix.xy;
-  Key.myx := Matrix.yx;
-  Key.myy := Matrix.yy;
-  Key.mx0 := Matrix.x0;
-  Key.my0 := Matrix.y0;
+  if Result.Height <= 0 then
+    Result.Height := 10;
 end;
 
 function SameFontKey(const A, B: TFontKey): Boolean;
@@ -161,13 +155,7 @@ begin
     (A.Height = B.Height) and
     (A.Bold = B.Bold) and
     (A.Italic = B.Italic) and
-    (CompareText(A.Name, B.Name) = 0) and
-    (A.mxx = B.mxx) and
-    (A.mxy = B.mxy) and
-    (A.myx = B.myx) and
-    (A.myy = B.myy) and
-    (A.mx0 = B.mx0) and
-    (A.my0 = B.my0);
+    (CompareText(A.Name, B.Name) = 0);
 end;
 
 function FindCachedFont(const Key: TFontKey): Integer;
@@ -252,13 +240,12 @@ cheap as possible:
   primary font (cached per font key), the same contract NativeTextOut had.
 - LowerTextout_End(): frees the layout and the cairo context.
 
-Font descriptions are cached per (name, height, bold, italic, matrix) like
+Font descriptions are cached per (name, height, bold, italic) like
 in the previous NativeTextOut, so Begin is cheap after the first call too.
 }
 
 procedure LowerTextout_Begin(C: TCanvas);
 var
-  m: cairo_matrix_t;
   Key: TFontKey;
   idx: Integer;
   Desc: PPangoFontDescription;
@@ -268,8 +255,7 @@ begin
   BegunCt := cairo_create_context(C.Handle);
   BegunToyFont := False;
   try
-    cairo_get_matrix(BegunCt, @m);
-    MakeFontKey(C.Font, m, Key);
+    Key := MakeFontKey(C.Font);
 
     idx := FindCachedFont(Key);
     if idx >= 0 then
