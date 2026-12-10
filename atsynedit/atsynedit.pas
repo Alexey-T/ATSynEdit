@@ -9717,7 +9717,7 @@ procedure TATSynEdit.DoScrollToBeginOrEnd(AToBegin: boolean);
 begin
   FScrollHorz.SetZero;
   if AToBegin then
-    FScrollVert.SetZero
+    DoScroll_ToTop
   else
     FScrollVert.SetLast; //with gaps, the end can be pixels into a gap: keep NPixelOffset from SetLast
 
