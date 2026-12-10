@@ -164,7 +164,6 @@ function SCountTextOccurrences(const SubStr, Str: UnicodeString): SizeInt;
 function SCountTextLines(const Str, StrBreak: UnicodeString): SizeInt;
 procedure SSplitByChar(const S: string; Sep: char; out S1, S2: string);
 procedure SDeleteAndInsert(var AStr: UnicodeString; AFromPos, ACount: SizeInt; const AReplace: UnicodeString);
-procedure SDeleteHtmlTags(var S: string);
 procedure SFixGreekTextAfterCaseConversion(var S: UnicodeString; ALastCharIsWordEdge: boolean);
 procedure SCompressRepeatingSpacesAndEols(var S: string);
 function SCalcHashQword(const S: string): QWord;
@@ -1230,36 +1229,6 @@ begin
     SetLength(AStr, LenStr + GrowCount);
 end;
 
-
-procedure SDeleteHtmlTags(var S: string);
-var
-  i, j, Len: SizeInt;
-  InTag: Boolean;
-begin
-  Len := Length(S);
-  if Len = 0 then Exit;
-
-  UniqueString(S);
-  j := 1;
-  InTag := False;
-
-  for i := 1 to Len do
-  begin
-    case S[i] of
-      '<': InTag := True;
-      '>': InTag := False;
-    else
-      if not InTag then
-      begin
-        S[j] := S[i];
-        Inc(j);
-      end;
-    end;
-  end;
-
-  if j <= Len then
-    SetLength(S, j - 1);
-end;
 
 procedure SFixGreekTextAfterCaseConversion(var S: UnicodeString;
   ALastCharIsWordEdge: boolean);
