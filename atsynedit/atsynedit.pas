@@ -6482,6 +6482,11 @@ begin
     exit;
   end;
 
+  //Resize keeps the old LineTop in FLineTopTodo, and the next paint applies it;
+  //the value set now must win over it
+  if FLineTopTodo>0 then
+    FLineTopTodo:= Max(0, AValue);
+
   if AValue<=0 then
   begin
     DoScroll_ToTop;
