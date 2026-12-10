@@ -46,18 +46,18 @@ type
     //they work directly on a raw char buffer (stack buffer of one line part),
     //so no UnicodeString is allocated/copied per wrapped line part;
     //behavior is identical to the atString-based versions
-    function GetIndentExpandedBuf(ALineIndex: integer; P: PatChar; ALen: SizeInt): integer;
+    function GetIndentExpandedBuf(ALineIndex: integer; P: PWideChar; ALen: SizeInt): integer;
     function CharPosToColumnPos(ALineIndex: integer; const S: atString; APos: SizeInt): integer;
     function ColumnPosToCharPos(ALineIndex: integer; const S: atString; AColumn: SizeInt): integer;
     function IndentUnindent(ALineIndex: integer; const Str: atString; ARight: boolean): atString;
     procedure CalcCharOffsets(ALineIndex: integer; const S: atString;
       out AInfo: TATIntFixedArray; ACharsSkipped: SizeInt=0);
-    procedure CalcCharOffsetsBuf(ALineIndex: integer; P: PatChar; ALen: SizeInt;
+    procedure CalcCharOffsetsBuf(ALineIndex: integer; P: PWideChar; ALen: SizeInt;
       out AInfo: TATIntFixedArray; ACharsSkipped: SizeInt=0);
     function CalcCharOffsetLast(ALineIndex: integer; const S: atString; ACharsSkipped: SizeInt=0): Int64;
     function FindWordWrapOffset(ALineIndex: integer; const S: atString; AColumns: Int64;
       const ANonWordChars: atString; AWrapIndented: boolean): integer;
-    function FindWordWrapOffsetBuf(ALineIndex: integer; P: PatChar; ALen: SizeInt; AColumns: Int64;
+    function FindWordWrapOffsetBuf(ALineIndex: integer; P: PWideChar; ALen: SizeInt; AColumns: Int64;
       const ANonWordChars: atString; AWrapIndented: boolean): integer;
     //2026.09.12 (CudaText perf): raw-ASCII fast path of FindWordWrapOffsetBuf:
     //P points to the raw ANSI bytes of an ASCII-stored line part (TATStrings
@@ -153,7 +153,7 @@ begin
   Result:= FindWordWrapOffsetBuf(ALineIndex, Pointer(S), Length(S), AColumns, ANonWordChars, AWrapIndented);
 end;
 
-function TATStringTabHelper.FindWordWrapOffsetBuf(ALineIndex: integer; P: PatChar; ALen: SizeInt; AColumns: Int64;
+function TATStringTabHelper.FindWordWrapOffsetBuf(ALineIndex: integer; P: PWideChar; ALen: SizeInt; AColumns: Int64;
   const ANonWordChars: atString; AWrapIndented: boolean): integer;
 //
 //P points to the first char of the scanned line part, ALen is its length
@@ -436,7 +436,7 @@ begin
   Result:= GetIndentExpandedBuf(ALineIndex, Pointer(S), Length(S));
 end;
 
-function TATStringTabHelper.GetIndentExpandedBuf(ALineIndex: integer; P: PatChar; ALen: SizeInt): integer;
+function TATStringTabHelper.GetIndentExpandedBuf(ALineIndex: integer; P: PWideChar; ALen: SizeInt): integer;
 var
   ch: widechar;
   i: SizeInt;
@@ -500,7 +500,7 @@ begin
   CalcCharOffsetsBuf(ALineIndex, Pointer(S), Length(S), AInfo, ACharsSkipped);
 end;
 
-procedure TATStringTabHelper.CalcCharOffsetsBuf(ALineIndex: integer; P: PatChar; ALen: SizeInt;
+procedure TATStringTabHelper.CalcCharOffsetsBuf(ALineIndex: integer; P: PWideChar; ALen: SizeInt;
   out AInfo: TATIntFixedArray; ACharsSkipped: SizeInt=0);
 var
   NLen, NSize, NTabSize, NCharsSkipped: SizeInt;

@@ -21,8 +21,6 @@ uses
 
 type
   atString = UnicodeString;
-  atChar = WideChar;
-  PatChar = PWideChar;
 
 type
 
@@ -172,7 +170,7 @@ type
   TATSetOfByte = set of byte;
 
 function SUnescapePercentEncodedString(const S: string; const AEncodableChars: TATSetOfByte): string;
-function SGetIndentCharsBuf(P: PatChar; ALen: SizeInt): SizeInt; inline;
+function SGetIndentCharsBuf(P: PWideChar; ALen: SizeInt): SizeInt; inline;
 
 
 implementation
@@ -409,7 +407,7 @@ begin
 end;
 
 
-function SGetIndentCharsBuf(P: PatChar; ALen: SizeInt): SizeInt; inline;
+function SGetIndentCharsBuf(P: PWideChar; ALen: SizeInt): SizeInt; inline;
 begin
   //2026.09 (CudaText perf): pointer-based version of SGetIndentChars(atString)
   Result:= 0;

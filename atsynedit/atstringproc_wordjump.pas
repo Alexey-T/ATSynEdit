@@ -51,9 +51,9 @@ type
     );
 
 type
-  TCharGroupFunction = function(ch: atChar; const ANonWordChars: atString): TCharGroup;
+  TCharGroupFunction = function(ch: WideChar; const ANonWordChars: atString): TCharGroup;
 
-function GroupOfChar_Usual(ch: atChar; const ANonWordChars: atString): TCharGroup;
+function GroupOfChar_Usual(ch: WideChar; const ANonWordChars: atString): TCharGroup;
 begin
   if (ch=#9) or IsCharSpace(ch) then
     Result:= TCharGroup.Spaces
@@ -64,7 +64,7 @@ begin
     Result:= TCharGroup.Symbols;
 end;
 
-function GroupOfChar_Simple(ch: atChar; const ANonWordChars: atString): TCharGroup;
+function GroupOfChar_Simple(ch: WideChar; const ANonWordChars: atString): TCharGroup;
 begin
   if (ch=#9) or IsCharSpace(ch) then
     Result:= TCharGroup.Spaces

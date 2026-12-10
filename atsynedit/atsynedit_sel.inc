@@ -66,8 +66,8 @@ end;
 procedure TATSynEdit.DoSelect_CharGroupAtPos(P: TPoint; AddCaret, AllowOnlyWordChars: boolean);
 var
   XFrom, XTo: integer;
-  ch: atChar;
-  Str: atString;
+  ch: WideChar;
+  Str: UnicodeString;
 begin
   if not Strings.IsIndexValid(P.Y) then Exit;
 
