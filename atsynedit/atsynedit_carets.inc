@@ -757,7 +757,7 @@ begin
     Dec(NWrapIndex);
     if NWrapIndex<0 then
     begin
-      FScrollVert.SetZero;
+      DoScroll_ToTop;
       Exit(true);
     end;
 
