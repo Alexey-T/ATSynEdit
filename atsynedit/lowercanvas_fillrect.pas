@@ -37,7 +37,8 @@ uses
   QtObjects,
   {$endif}
   {$ifdef LCLCocoa}
-  CocoaAll,
+  MacOSAll,
+  CocoaGDIObjects,
   {$endif}
   LCLType;
 
@@ -188,41 +189,40 @@ begin
 end;
 {$endif}
 
-{$ifdef LCLCocoa__FROM_AI_NOT_TESTED}
+{$ifdef LCLCocoa}
 {$define HAS_F}
+type
+  TCocoaContextAccess = class(TCocoaContext);
+
 procedure CanvasFillRect(C: TCanvas; const R: TRect; AColor: TColor);
 var
-  NSCtx: NSGraphicsContext;
-  CG: CGContextRef;
+  ctx: TCocoaContext;
+  cg: CGContextRef;
 begin
-  if (C.Handle = 0) then Exit;
-
   if (R.Width <= 0) or (R.Height <= 0) then Exit;
 
-  NSCtx := NSGraphicsContext(C.Handle);
-  if NSCtx = nil then Exit;
+  // C.Handle is TCocoaContext (not NSGraphicsContext)
+  ctx := TCocoaGDIUtil.checkDC(C.Handle);
+  if ctx = nil then Exit;
+  cg := ctx.CGContext;
+  if cg = nil then Exit;
 
-  CG := NSCtx.CGContext;
-  if CG = nil then Exit;
+  CGContextSetRGBFillColor(cg,
+    (AColor and $FF) * INV255,
+    ((AColor shr 8) and $FF) * INV255,
+    ((AColor shr 16) and $FF) * INV255,
+    1.0);
+  CGContextFillRect(cg, CGRectMake(R.Left, R.Top, R.Width, R.Height));
 
-  // note by Z.ai: on Cocoa, saving/restoring of context is heavy op.
-  // better to avoid it. so they are commented yet.
+  // LCL doesn't know that we changed the fill color of CGContext,
+  // so restore it from the current brush, otherwise the next
+  // C.Polygon/C.Ellipse (with the same C.Brush) fills with our color.
+  // This is cheaper than CGContextSaveGState/CGContextRestoreGState.
+  if Assigned(ctx.Brush) then
+    ctx.Brush.Apply(ctx);
 
-  // CGContextSaveGState(CG);
-  try
-    CGContextSetRGBFillColor(CG,
-      (AColor and $FF) * INV255,
-      ((AColor shr 8) and $FF) * INV255,
-      ((AColor shr 16) and $FF) * INV255,
-      1.0); // Alpha = 1.0 (opaque)
-
-    // CGContextFillRect uses float coordinates.
-    // Passing R.Width and R.Height strictly limits the drawing
-    // so the right and bottom pixels of TRect are NOT touched.
-    CGContextFillRect(CG, CGRectMake(R.Left, R.Top, R.Width, R.Height));
-  finally
-    // CGContextRestoreGState(CG);
-  end;
+  // for TBitmap canvas: mark bitmap as changed, like LCL does
+  TCocoaContextAccess(ctx).AttachedBitmap_SetModified;
 end;
 {$endif}
 
