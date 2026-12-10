@@ -498,7 +498,7 @@ begin
   Len := Length(S);
   if Len = 0 then Exit;
 
-  SetLength(S, Len);
+  //SetLength(S, Len); //like UniqueString; but it's not needed for us
 
   P := @S[0];
   PEnd := P + Len;
