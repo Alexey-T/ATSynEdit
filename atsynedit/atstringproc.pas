@@ -176,7 +176,7 @@ function SUnescapePercentEncodedString(const S: string; const AEncodableChars: T
 implementation
 
 uses
-  Dialogs, Math,
+  Math,
   ATSynEdit_CharSizeArray;
 
 function ATPoint(const X, Y: Int64): TATPoint;
