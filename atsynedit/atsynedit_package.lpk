@@ -27,7 +27,7 @@
     </CompilerOptions>
     <Description Value="Multi-line editor control, used in CudaText editor. Supports syntax highlighting using EControl engine or other engines."/>
     <License Value="MPL 2.0 or LGPL"/>
-    <Version Major="2" Minor="30"/>
+    <Version Major="3" Minor="1"/>
     <Files>
       <Item>
         <Filename Value="atsynedit_register.pas"/>
@@ -197,6 +197,14 @@
       <Item>
         <Filename Value="atsynedit_scrollbar.pas"/>
         <UnitName Value="ATSynEdit_Scrollbar"/>
+      </Item>
+      <Item>
+        <Filename Value="atstringproc_arrays.pas"/>
+        <UnitName Value="ATStringProc_Arrays"/>
+      </Item>
+      <Item>
+        <Filename Value="atsynedit_tabhelper.pas"/>
+        <UnitName Value="ATSynEdit_TabHelper"/>
       </Item>
     </Files>
     <RequiredPkgs>
