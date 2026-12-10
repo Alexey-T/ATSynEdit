@@ -1233,17 +1233,33 @@ end;
 
 procedure SDeleteHtmlTags(var S: string);
 var
-  n1, n2: SizeInt;
+  i, j, Len: SizeInt;
+  InTag: Boolean;
 begin
-  repeat
-    n1:= Pos('<', S);
-    if n1=0 then Break;
-    n2:= Pos('>', S, n1+1);
-    if n2=0 then Break;
-    Delete(S, n1, n2-n1+1);
-  until false;
-end;
+  Len := Length(S);
+  if Len = 0 then Exit;
 
+  UniqueString(S);
+  j := 1;
+  InTag := False;
+
+  for i := 1 to Len do
+  begin
+    case S[i] of
+      '<': InTag := True;
+      '>': InTag := False;
+    else
+      if not InTag then
+      begin
+        S[j] := S[i];
+        Inc(j);
+      end;
+    end;
+  end;
+
+  if j <= Len then
+    SetLength(S, j - 1);
+end;
 
 procedure SFixGreekTextAfterCaseConversion(var S: UnicodeString;
   ALastCharIsWordEdge: boolean);
