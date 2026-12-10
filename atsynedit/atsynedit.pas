@@ -1280,6 +1280,7 @@ type
     procedure DoStringsOnUndoTooLongLine(Sender: TObject; AX, AY: SizeInt);
     procedure DoScroll_SetPos(var AScrollInfo: TATEditorScrollInfo; APos: integer);
     procedure DoScroll_LineTop(ALine: integer; AUpdate: boolean);
+    procedure DoScroll_ToTop;
     function DoScroll_IndentFromBottom(AWrapInfoIndex, AIndentVert: integer): boolean;
     procedure DoScroll_IndentFromTop(AWrapInfoIndex, AIndentVert: integer); inline;
     procedure DoSelectionDeleteColumnBlock;
@@ -6483,7 +6484,7 @@ begin
 
   if AValue<=0 then
   begin
-    FScrollVert.SetZero;
+    DoScroll_ToTop;
     Update;
     Exit
   end;
@@ -6504,6 +6505,14 @@ begin
   UpdateScrollbars(true);
 end;
 
+procedure TATSynEdit.DoScroll_ToTop;
+begin
+  FScrollVert.SetZero;
+  //show the gap before the first line, as scrolling to the top by the scrollbar does
+  if Gaps.Find(-1, 0)>=0 then
+    FScrollVert.NPos:= -1;
+end;
+
 procedure TATSynEdit.DoScroll_LineTop(ALine: integer; AUpdate: boolean);
 var
   NFrom, NTo, i: integer;
@@ -6512,7 +6521,7 @@ begin
 
   if (ALine<=0) or (FWrapInfo.Count=0) then
   begin
-    FScrollVert.SetZero;
+    DoScroll_ToTop;
     if AUpdate then Update;
     Exit
   end;
