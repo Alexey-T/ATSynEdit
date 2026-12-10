@@ -48,14 +48,6 @@ type
   end;
 
 type
-  TATLineChangeKind = (
-    Edited,
-    Added,
-    Deleted,
-    DeletedAll
-    );
-
-type
   TATSimpleRange = record NFrom, NTo: integer; end;
   TATSimpleRangeArray = array of TATSimpleRange;
 
@@ -75,9 +67,26 @@ function StringOfCharW(ch: WideChar; Len: SizeInt): UnicodeString;
 
 {$Z1}
 type
-  TATLineEnds = (None, Windows, Unix, Mac);
+  TATLineEnds = (
+    None,
+    Windows,
+    Unix,
+    Mac
+    );
 
-  TATLineState = (None, Changed, Added, Saved);
+  TATLineState = (
+    None,
+    Changed,
+    Added,
+    Saved
+    );
+
+  TATLineChangeKind = (
+    Edited,
+    Added,
+    Deleted,
+    DeletedAll
+    );
 
 const
   cLineEndOsDefault = {$ifdef windows} TATLineEnds.Windows {$else} TATLineEnds.Unix {$endif};
