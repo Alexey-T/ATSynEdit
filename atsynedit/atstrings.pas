@@ -15,10 +15,12 @@ uses
   {$ifdef windows} Windows, {$endif}
   SysUtils, Classes, Graphics, Forms,
   ATStringProc,
+  ATStringProc_Arrays,
   ATStringProc_UTF8Detect,
   ATStringProc_UTF8Decode,
   ATStrings_Undo,
   ATSynEdit_fgl,
+  ATSynEdit_TabHelper,
   ATSynEdit_Gaps,
   ATSynEdit_Bookmarks,
   ATSynEdit_Gutter_Decor,

@@ -21,9 +21,11 @@ uses
   BGRABitmap,
   BGRABitmapTypes,
   ATCanvasPrimitives,
-  ATStringProc,
   ATStrings,
+  ATStringProc,
+  ATStringProc_Arrays,
   ATSynEdit_Globals,
+  ATSynEdit_TabHelper,
   ATSynEdit_LineParts,
   ATSynEdit_CharSizer;
 

@@ -15,6 +15,7 @@ uses
   Classes, SysUtils,
   ATStringProc,
   ATStrings,
+  ATSynEdit_TabHelper,
   ATSynEdit_fgl;
 
 const

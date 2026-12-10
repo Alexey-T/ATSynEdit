@@ -12,6 +12,7 @@ interface
 uses
   Classes, SysUtils,
   ATStringProc,
+  ATStringProc_Arrays,
   ATSynEdit_FGL;
 
 type

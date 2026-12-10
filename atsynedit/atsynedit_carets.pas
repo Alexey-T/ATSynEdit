@@ -14,6 +14,7 @@ uses
   Classes, SysUtils, Graphics,
   LCLIntf,
   ATStringProc,
+  ATStringProc_Arrays,
   ATStringProc_Separator;
 
 type

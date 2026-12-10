@@ -8,11 +8,64 @@ unit ATStringProc_Arrays;
 
 interface
 
-uses
-  SysUtils,
-  Classes,
-  ATStringProc,
-  ATStringProc_Separator;
+type
+  TATIntArray = array of integer;
+  TATInt64Array = array of Int64;
+  TATPointPair = packed record X, Y, X2, Y2: integer; end;
+  TATPointPairArray = array of TATPointPair;
+
+type
+  TATMarkerMarkerRecord = record
+    Tag: integer;
+    TagEx: integer;
+    PosX: integer;
+    PosY: integer;
+    SelX: integer;
+    SelY: integer;
+    MicromapMode: integer;
+  end;
+  TATMarkerMarkerArray = array of TATMarkerMarkerRecord;
+
+type
+  TATMarkerAttribRecord = record
+    Tag: integer;
+    TagEx: integer;
+    PosX: integer;
+    PosY: integer;
+    SelX: integer;
+    ColorFont: integer;
+    ColorBG: integer;
+    ColorBorder: integer;
+    FontStyles: integer;
+    BorderLeft: integer;
+    BorderRight: integer;
+    BorderUp: integer;
+    BorderDown: integer;
+    MicromapMode: integer;
+  end;
+  TATMarkerAttribArray = array of TATMarkerAttribRecord;
+
+const
+  //TATEditorCharSize uses this constant.
+  //must be some big value from e.g. 100 to e.g. 10K.
+  ATEditorCharXScale = 1024;
+
+  //if line is longer - all line chars will be rendered in normal-width (100%) cells
+  //so all CJK chars (full width 200%) will overlap by design
+  ATEditorMaxFixedArray = 4*1024;
+
+type
+  //must be with Int64 items, 32-bit is not enough for single line with len>40M
+  TATIntFixedArray = record
+    Data: packed array[0..ATEditorMaxFixedArray-1] of Int64;
+    Len: SizeInt;
+  end;
+
+  //must be with Longint items, it's for Dx offsets for rendering
+  TATInt32FixedArray = record
+    Data: packed array[0..ATEditorMaxFixedArray-1] of Longint;
+    Len: SizeInt;
+  end;
 
 function MarkerArrayToString(const Ar: TATMarkerMarkerArray): string;
 function PointPairArrayToString(const A: TATPointPairArray): string;
@@ -20,7 +73,15 @@ function PointPairArrayToString(const A: TATPointPairArray): string;
 procedure StringToMarkerArray(out Ar: TATMarkerMarkerArray; const S: string);
 procedure StringToPointPairArray(out A: TATPointPairArray; const S: string);
 
+function DebugIntFixedArray(const Info: TATIntFixedArray): string;
+
 implementation
+
+uses
+  SysUtils,
+  Classes,
+  ATStringProc,
+  ATStringProc_Separator;
 
 function PointPairArrayToString(const A: TATPointPairArray): string;
 var
@@ -132,6 +193,15 @@ begin
     A[i].X2:= StrToIntDef(S1, -1);
     A[i].Y2:= StrToIntDef(S2, -1);
   end;
+end;
+
+function DebugIntFixedArray(const Info: TATIntFixedArray): string;
+var
+  i: integer;
+begin
+  Result:= '';
+  for i:= 0 to Info.Len-1 do
+    Result+= IntToStr(Info.Data[i])+'% ';
 end;
 
 end.

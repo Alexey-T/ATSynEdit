@@ -10,6 +10,7 @@ uses
   EncConv,
   ATStrings,
   ATStringProc,
+  ATStringProc_Arrays,
   ATSynEdit,
   ATSynEdit_Globals,
   ATSynEdit_LineParts,

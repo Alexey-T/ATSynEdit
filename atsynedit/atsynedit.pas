@@ -43,6 +43,7 @@ uses
   BGRABitmapTypes,
   ATStringProc,
   ATStringProc_Separator,
+  ATStringProc_Arrays,
   ATStrings,
   ATStringProc_WordJump,
   ATCanvasPrimitives,
@@ -55,6 +56,7 @@ uses
   ATSynEdit_RegExpr,
   {$endif}
   ATSynEdit_Colors,
+  ATSynEdit_TabHelper,
   ATSynEdit_Keymap,
   ATSynEdit_LineParts,
   ATSynEdit_CanvasProc,
