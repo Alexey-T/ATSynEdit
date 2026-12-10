@@ -8511,7 +8511,9 @@ function TATSynEdit.DoMouseWheel(Shift: TShiftState; WheelDelta: integer;
   MousePos: TPoint): boolean;
 begin
   if not OptMouseEnableAll then exit(false);
-  inherited;
+  //inherited calls OnMouseWheel, OnMouseWheelDown, OnMouseWheelUp;
+  //a handler which sets Handled:=True takes the wheel step for itself
+  if inherited DoMouseWheel(Shift, WheelDelta, MousePos) then exit(true);
   Result:= DoMouseWheelAction(Shift, WheelDelta, false)
 end;
 
@@ -8519,7 +8521,10 @@ function TATSynEdit.DoMouseWheelHorz(Shift: TShiftState; WheelDelta: integer;
   MousePos: TPoint): boolean;
 begin
   if not OptMouseEnableAll then exit(false);
-
+  {$IF LCL_FULLVERSION >= 1090000}
+  //inherited calls OnMouseWheelHorz
+  if inherited DoMouseWheelHorz(Shift, WheelDelta, MousePos) then exit(true);
+  {$ENDIF}
   Result:= DoMouseWheelAction([], -WheelDelta, true);
 end;
 
