@@ -606,7 +606,7 @@ procedure TATTextFinder.SetStrFind(const AValue: UnicodeString);
 begin
   if FStrFind=AValue then Exit;
   FStrFind:= AValue;
-  FStrFindUnicode:= IsStringWithUnicode(AValue);
+  FStrFindUnicode:= SStringHasUnicode(AValue);
   FStrFind_Upper:= SCustomUpperCase(AValue);
   ClearMatchPos;
 end;

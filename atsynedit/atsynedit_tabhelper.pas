@@ -14,6 +14,10 @@ uses
   ATSynEdit_CharSizer;
 
 type
+  TATStringTabCalcEvent = function(Sender: TObject; ALineIndex, ACharIndex: SizeInt): SizeInt of object;
+  TATStringGetLenEvent = function(ALineIndex: SizeInt): SizeInt of object;
+
+type
 
   { TATStringTabHelper }
 

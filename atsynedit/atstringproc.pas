@@ -64,9 +64,6 @@ type
 function ATPoint(const X, Y: Int64): TATPoint;
 function ATPointInRect(const Rect: TRect; const P: TATPoint): boolean;
 
-function IsStringWithUnicode(const S: string): boolean; inline;
-function IsStringWithUnicode(const S: UnicodeString): boolean; inline;
-
 function SCharUpper(ch: WideChar): WideChar; inline;
 function SCharLower(ch: WideChar): WideChar; inline;
 
@@ -90,10 +87,6 @@ const
 
 const
   BoolToPlusMinusOne: array[boolean] of integer = (-1, 1);
-
-type
-  TATStringTabCalcEvent = function(Sender: TObject; ALineIndex, ACharIndex: SizeInt): SizeInt of object;
-  TATStringGetLenEvent = function(ALineIndex: SizeInt): SizeInt of object;
 
 function IsCharEol(ch: widechar): boolean; inline;
 function IsCharEol(ch: char): boolean; inline;
@@ -142,9 +135,8 @@ function SStringHasEol(const S: atString): boolean; inline;
 function SStringHasEol(const S: string): boolean; inline;
 function SStringHasTab(const S: atString): boolean; inline;
 function SStringHasTab(const S: string): boolean; inline;
-//function SStringHasAsciiAndNoTabs(const S: atString): boolean;
-//function SStringHasAsciiAndNoTabs(const S: string): boolean;
-function SStringHasCharsBadForLigatures(const S: UnicodeString): boolean;
+function SStringHasUnicode(const S: string): boolean; inline;
+function SStringHasUnicode(const S: UnicodeString): boolean; inline;
 
 function STrimNewlineChars(const S: UnicodeString): UnicodeString;
 function SRemoveNewlineChars(const S: UnicodeString): UnicodeString;
@@ -1124,7 +1116,7 @@ begin
   end;
 end;
 
-function IsStringWithUnicode(const S: string): boolean;
+function SStringHasUnicode(const S: string): boolean;
 {
 2026.09 (CudaText perf): word-at-a-time scan - 8 bytes per iteration instead of
 per-byte loop (it's called per line on the API paths: replace_lines, file load,
@@ -1166,7 +1158,7 @@ begin
   Result:= false;
 end;
 
-function IsStringWithUnicode(const S: UnicodeString): boolean;
+function SStringHasUnicode(const S: UnicodeString): boolean;
 {
 2026.09 (CudaText perf): word-at-a-time scan - 4 WideChars per iteration
 instead of per-char loop (used by TATStringItem.SetLineW). Gives the same
@@ -1308,27 +1300,6 @@ begin
   S:= UnicodeStringReplace(S, 'Ό' , 'Ο', [rfReplaceAll]);
   S:= UnicodeStringReplace(S, 'Ύ' , 'Υ', [rfReplaceAll]);
   S:= UnicodeStringReplace(S, 'Ώ' , 'Ω', [rfReplaceAll]);
-end;
-
-
-function SStringHasCharsBadForLigatures(const S: UnicodeString): boolean;
-//Georgian chars are badly rendered (disappear) with ligatures=on on Win32
-var
-  P: PWord;
-  Len: SizeInt;
-begin
-  Len := Length(S);
-  P := PWord(Pointer(S));
-
-  while Len > 0 do
-  begin
-    if (P^ >= $10A0) and (P^ <= $10FF) then
-      Exit(True);
-    Inc(P);
-    Dec(Len);
-  end;
-
-  Result := False;
 end;
 
 

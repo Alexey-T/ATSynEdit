@@ -848,7 +848,7 @@ begin
     Buf:= '';
   end
   else
-  if not IsStringWithUnicode(S) then
+  if not SStringHasUnicode(S) then
   begin
     Ex.Wide:= false;
     SetLength(Buf, NLen);
@@ -911,7 +911,7 @@ begin
     Buf:= '';
   end
   else
-  if not IsStringWithUnicode(S) then
+  if not SStringHasUnicode(S) then
   begin
     Ex.Wide:= false;
     Buf:= S;
@@ -1926,7 +1926,7 @@ begin
     ACarets, ACarets2, AMarkers, AMarkers2, AAttribs);
 
   Item:= FList.GetItem(AIndexForLine);
-  if not IsStringWithUnicode(AString) then
+  if not SStringHasUnicode(AString) then
     //pure ASCII: direct store, no UTF8Decode/UnicodeString round-trip
     Item^.Init(AString, AEnd, false{AllowBadCharsOfLen1})
   else
@@ -1943,7 +1943,7 @@ var
 begin
   UpdateModified;
   Item:= FList.GetItem(AIndexForLine);
-  if not IsStringWithUnicode(AString) then
+  if not SStringHasUnicode(AString) then
     //pure ASCII: direct store, no UTF8Decode/UnicodeString round-trip
     Item^.Init(AString, AEnd, false{AllowBadCharsOfLen1})
   else
