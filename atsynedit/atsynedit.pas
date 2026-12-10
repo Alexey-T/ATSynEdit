@@ -955,6 +955,9 @@ type
     FTickAll: QWord;
     FShowOsBarVert: boolean;
     FShowOsBarHorz: boolean;
+    FLastScrollInfoVert: TScrollInfo;
+    FLastScrollInfoHorz: TScrollInfo;
+    FLastScrollInfoHandle: THandle;
     FMinimapBmp: TBGRABitmap;
     FMinimapThread: TATMinimapThread;
     FEventMapStart: TSimpleEvent; //fired when need to start MinimapThread work
@@ -1539,6 +1542,7 @@ type
     procedure SetWrapIndented(AValue: boolean);
     procedure UpdateGutterBandIndexes;
     procedure UpdateScrollbarVert;
+    procedure SetScrollInfoIfChanged(ABar: integer; const AInfo: TScrollInfo; var ALastInfo: TScrollInfo);
     procedure UpdateScrollbarHorz;
     procedure UpdateScrollbarsOfMinimap;
     procedure UpdateScrollInfoVertPartial(out APage, AMax: Int64);
@@ -3377,6 +3381,30 @@ begin
   end;
 end;
 
+procedure TATSynEdit.SetScrollInfoIfChanged(ABar: integer;
+  const AInfo: TScrollInfo; var ALastInfo: TScrollInfo);
+//UpdateScrollbars is called on each paint, including the paint
+//of caret blinking. Cocoa invalidates the entire control on each
+//SetScrollInfo call (even with the same values), so the caret blinking
+//repainted the whole editor area. Skip the call if nothing changed.
+begin
+  if FLastScrollInfoHandle<>Handle then
+  begin
+    FLastScrollInfoHandle:= Handle;
+    FLastScrollInfoVert:= Default(TScrollInfo);
+    FLastScrollInfoHorz:= Default(TScrollInfo);
+  end;
+
+  if (ALastInfo.fMask=AInfo.fMask) and
+    (ALastInfo.nMin=AInfo.nMin) and
+    (ALastInfo.nMax=AInfo.nMax) and
+    (ALastInfo.nPage=AInfo.nPage) and
+    (ALastInfo.nPos=AInfo.nPos) then exit;
+
+  ALastInfo:= AInfo;
+  SetScrollInfo(Handle, ABar, AInfo, True);
+end;
+
 procedure TATSynEdit.UpdateScrollbarVert;
 var
   NeedBar: boolean;
@@ -3420,7 +3448,7 @@ begin
     si.nPos:= FScrollVert.SmoothPos;
     if si.nMax=0 then //in this case vert-bar on Gtk2 looks not nice
       si.nMax:= si.nPage;
-    SetScrollInfo(Handle, SB_VERT, si, True);
+    SetScrollInfoIfChanged(SB_VERT, si, FLastScrollInfoVert);
   end;
 
   {$ifdef debug_scroll}
@@ -3470,7 +3498,7 @@ begin
     //if FOptScrollbarsNew or FOptScrollbarHorizontalHidden then
     //  si.nPage:= si.nMax+1;
     si.nPos:= FScrollHorz.SmoothPos;
-    SetScrollInfo(Handle, SB_HORZ, si, True);
+    SetScrollInfoIfChanged(SB_HORZ, si, FLastScrollInfoHorz);
   end;
 
   {$ifdef debug_scroll}
@@ -7322,6 +7350,8 @@ end;
 
 procedure TATSynEdit.WMVScroll(var Msg: TLMVScroll);
 begin
+  //OS scrollbar has changed its position itself
+  FLastScrollInfoVert:= Default(TScrollInfo);
   UpdateScrollInfoFromMessage(FScrollVert, Msg);
   InvalidateEx(true, true);
 end;
@@ -7378,6 +7408,8 @@ end;
 
 procedure TATSynEdit.WMHScroll(var Msg: TLMHScroll);
 begin
+  //OS scrollbar has changed its position itself
+  FLastScrollInfoHorz:= Default(TScrollInfo);
   UpdateScrollInfoFromMessage(FScrollHorz, Msg);
   InvalidateEx(true, true);
 end;
@@ -11930,6 +11962,7 @@ procedure TATSynEdit.SetShowOsBarVert(AValue: boolean);
 begin
   if FShowOsBarVert=AValue then Exit;
   FShowOsBarVert:= AValue;
+  FLastScrollInfoVert:= Default(TScrollInfo);
   ShowScrollBar(Handle, SB_Vert, AValue);
 end;
 
@@ -11937,6 +11970,7 @@ procedure TATSynEdit.SetShowOsBarHorz(AValue: boolean);
 begin
   if FShowOsBarHorz=AValue then Exit;
   FShowOsBarHorz:= AValue;
+  FLastScrollInfoHorz:= Default(TScrollInfo);
   ShowScrollBar(Handle, SB_Horz, AValue);
 end;
 
