@@ -472,26 +472,43 @@ end;
 
 procedure SSwapEndianWide(var S: UnicodeString);
 var
-  i: SizeInt;
-  P: PWord;
+  P, PEnd: PWord;
+  Len: SizeInt;
 begin
-  if S='' then exit;
+  Len := Length(S);
+  if Len = 0 then Exit;
+
   UniqueString(S);
-  for i:= 1 to Length(S) do
+
+  P := @S[1];
+  PEnd := P + Len;
+
+  while P < PEnd do
   begin
-    P:= @S[i];
-    P^:= SwapEndian(P^);
+    P^ := SwapEndian(P^);
+    Inc(P);
   end;
 end;
 
 procedure SSwapEndianUCS4(var S: UCS4String);
 var
-  i: SizeInt;
+  P, PEnd: PLongWord;
+  Len: SizeInt;
 begin
-  for i:= 0 to Length(S)-1 do
-    S[i]:= SwapEndian(S[i]);
-end;
+  Len := Length(S);
+  if Len = 0 then Exit;
 
+  SetLength(S, Len);
+
+  P := @S[0];
+  PEnd := P + Len;
+
+  while P < PEnd do
+  begin
+    P^ := SwapEndian(P^);
+    Inc(P);
+  end;
+end;
 
 function SGetItem(var S: string; const ch: Char = ','): string;
 var
