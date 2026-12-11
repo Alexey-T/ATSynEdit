@@ -11812,6 +11812,8 @@ begin
   C.Font.Color:= ATTimingIndicator.FontColor;
   C.Font.Size:= ATTimingIndicator.FontSize;
   C.Brush.Color:= ATTimingIndicator.FontBackColor;
+  C.Pen.Style:= psSolid;
+  C.Pen.Width:= 1;
 
   NRectBottom:= ClientHeight-1;
 
