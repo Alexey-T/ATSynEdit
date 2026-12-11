@@ -846,13 +846,11 @@ begin
       SetEnabledSlowEvents(true);
   end;
 
-  if St.Count<>NPrevLineCount then
-    Include(Res, TATCommandResult.LineCountChange);
-
   if IsCommandResults_CaretMove(Res) then
     if not FLastCommandMakesColumnSel then
       ClearSelRectPoints;
 
+  FLastCommandChangedLineCount:= St.Count<>NPrevLineCount;
   FLastCommandChangedText2:= FLastCommandChangedText;
   FLastCommandChangedText:= TATCommandResult.Text in Res;
   if FLastCommandChangedText then

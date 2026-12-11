@@ -280,7 +280,6 @@ type
     KeepColumnSel,    //Restore previous column selection, if command changed it.
     Scroll,           //Some scrolling was made.
     UndoRedo,         //Undo or Redo action was made.
-    LineCountChange,  //Strings.Count was changed.
     State             //Some properties of editor were changed (e.g. word-wrap state).
     );
   TATCommandResults = set of TATCommandResult;
@@ -775,6 +774,7 @@ type
     FLastTextCmdText: atString;
     FLastCommand: integer;
     FLastCommandMultiCarets: boolean;
+    FLastCommandChangedLineCount: boolean;
     FLastCommandChangedText: boolean;
     FLastCommandChangedText2: boolean;
     FLastCommandMakesColumnSel: boolean;
@@ -1920,6 +1920,7 @@ type
     property LastCommandMultiCarets: boolean read FLastCommandMultiCarets write FLastCommandMultiCarets;
     //LastCommandChangedLines: count of lines changed by last call of Strings.ActionTrimSpaces
     property LastCommandChangedLines: integer read GetLastCommandChangedLines write SetLastCommandChangedLines;
+    property LastCommandChangedLineCount: boolean read FLastCommandChangedLineCount write FLastCommandChangedLineCount;
     property IsIniting: boolean read FIsIniting write FIsIniting;
     property IsRunningCommand: boolean read FIsRunningCommand;
     procedure DoSelect_All;

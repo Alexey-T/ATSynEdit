@@ -1,3 +1,6 @@
+2026.12.11
++ add: property LastCommandChangedLineCount
+
 2026.12.10
 * change: some declarations moved to new unit ATStringProc_Arrays
 * change: some declarations moved to new unit ATSynEdit_TabHelper
