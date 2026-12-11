@@ -798,7 +798,7 @@ begin
 
   if DoEventCommand(ACmd, AInvoke, Str) then
   begin
-    FLastCommandChangedLineCount:= false;
+    FLastCommandChangedLineCount:= St.Count<>NPrevLineCount;
     FLastCommandChangedText:= false;
     Exit;
   end;
