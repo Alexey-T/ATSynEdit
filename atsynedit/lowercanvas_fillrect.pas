@@ -13,10 +13,13 @@ uses
   Graphics, Types;
 
 procedure CanvasFillRect(C: TCanvas; const R: TRect; AColor: TColor);
+//fills first ACount rects of ARects with one color; faster than CanvasFillRect for each rect
+procedure CanvasFillRects(C: TCanvas; const ARects: array of TRect; ACount: integer; AColor: TColor);
 
 implementation
 
 uses
+  Math,
   {$ifdef LCLWin32}
   Windows,
   {$endif}
@@ -224,6 +227,47 @@ begin
   // for TBitmap canvas: mark bitmap as changed, like LCL does
   TCocoaContextAccess(ctx).AttachedBitmap_SetModified;
 end;
+
+{$define HAS_FS}
+procedure CanvasFillRects(C: TCanvas; const ARects: array of TRect; ACount: integer; AColor: TColor);
+var
+  ctx: TCocoaContext;
+  cg: CGContextRef;
+  CGRects: array of CGRect = nil;
+  N, i: integer;
+begin
+  ACount:= Min(ACount, Length(ARects));
+  if ACount<=0 then Exit;
+
+  ctx := TCocoaGDIUtil.checkDC(C.Handle);
+  if ctx = nil then Exit;
+  cg := ctx.CGContext;
+  if cg = nil then Exit;
+
+  SetLength(CGRects, ACount);
+  N:= 0;
+  for i:= 0 to ACount-1 do
+    with ARects[i] do
+      if (Right>Left) and (Bottom>Top) then
+      begin
+        CGRects[N]:= CGRectMake(Left, Top, Right-Left, Bottom-Top);
+        Inc(N);
+      end;
+  if N=0 then Exit;
+
+  // the same as in CanvasFillRect, but the color is set once, and all rects are filled by one call
+  CGContextSetRGBFillColor(cg,
+    (AColor and $FF) * INV255,
+    ((AColor shr 8) and $FF) * INV255,
+    ((AColor shr 16) and $FF) * INV255,
+    1.0);
+  CGContextFillRects(cg, @CGRects[0], N);
+
+  if Assigned(ctx.Brush) then
+    ctx.Brush.Apply(ctx);
+
+  TCocoaContextAccess(ctx).AttachedBitmap_SetModified;
+end;
 {$endif}
 
 {$ifndef HAS_F}
@@ -232,6 +276,16 @@ begin
   C.Brush.Style:= bsSolid;
   C.Brush.Color:= AColor;
   C.FillRect(R);
+end;
+{$endif}
+
+{$ifndef HAS_FS}
+procedure CanvasFillRects(C: TCanvas; const ARects: array of TRect; ACount: integer; AColor: TColor);
+var
+  i: integer;
+begin
+  for i:= 0 to Min(ACount, Length(ARects))-1 do
+    CanvasFillRect(C, ARects[i], AColor);
 end;
 {$endif}
 
