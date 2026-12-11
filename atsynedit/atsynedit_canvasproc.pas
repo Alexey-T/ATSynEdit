@@ -76,9 +76,8 @@ type
     DrawEvent: TATSynEditDrawLineEvent;
     ControlWidth: integer; //width of editor control, plus small delta to render 2 edge chars
     SpacingTopEdge: integer; //Y offset, additional to Y coord of line (to emulate indent of 1st line from top edge)
-    LineBgFilled: boolean; //caller has already filled LineBgRect with LineBgColor; parts with this BG color, which are inside this rect, are not filled again
+    LineBgFilled: boolean; //caller has already filled the line with LineBgColor; parts with this BG color are not filled again
     LineBgColor: TColor;
-    LineBgRect: TRect;
     SpacingTop: integer; //Y offset, from text inside each line
     ShowUnprinted: boolean; //unprinted chars: global enabling flag
     ShowUnprintedSpacesTrailing: boolean;
@@ -1600,15 +1599,10 @@ var
   bPrevPartOverhang: boolean; //background of the previous part was filled wider than the part (italic)
   //
   function _IsPartBgFilled(APart: PATLinePart): boolean; inline;
-  //True if PartRect is inside the rect, which the caller filled with the BG color of the part.
+  //True if the caller already filled the line with the BG color of the part.
   //Filling it again changes nothing, and a line of lexer tokens gives many such fills.
   begin
-    Result:= AProps.LineBgFilled and
-      (APart^.ColorBG=AProps.LineBgColor) and
-      (PartRect.Left>=AProps.LineBgRect.Left) and
-      (PartRect.Right<=AProps.LineBgRect.Right) and
-      (PartRect.Top>=AProps.LineBgRect.Top) and
-      (PartRect.Bottom<=AProps.LineBgRect.Bottom);
+    Result:= AProps.LineBgFilled and (APart^.ColorBG=AProps.LineBgColor);
   end;
   //
   procedure _PaintPart(APart: PATLinePart);
