@@ -4145,7 +4145,9 @@ begin
   FPrevFont.GlobalScaleFont:= ATEditorScaleFontPercents;
 
   if ATEditorOptions.PreciseCalculationOfCharWidth then
-    SampleStrLen:= 64
+    //the width of the sample is rounded to pixels, so the error of the char width is up to 0.5/SampleStrLen px;
+    //on macOS (Menlo, Monaco), at column 1500 the caret was up to 12 px away from the text with 64, and up to 2 px with 256
+    SampleStrLen:= 256
   else
     SampleStrLen:= 1;
 
