@@ -648,7 +648,6 @@ type
     FTimerBlink: TTimer;
     FTimerScroll: TTimer;
     FTimerNiceScroll: TTimer;
-    FTimerDelayedParsing: TTimer;
     FTimerFlicker: TTimer;
     FTimerHotspotEnter: TTimer;
     FPaintFlags: TATEditorInternalFlags;
@@ -778,7 +777,6 @@ type
     FLastCommandChangedText: boolean;
     FLastCommandChangedText2: boolean;
     FLastCommandMakesColumnSel: boolean;
-    FLastCommandDelayedParsingOnLine: integer;
     FLastLineOfSlowEvents: integer;
     FLastUndoTick: QWord;
     FLastEnabledUndo: boolean;
@@ -1346,7 +1344,6 @@ type
     procedure InitTimerScroll;
     procedure InitTimerNiceScroll;
     procedure InitTimerHotspotEnter;
-    procedure StartTimerDelayedParsing;
     function IsWrapItemWithCaret(constref AWrapItem: TATWrapItem): boolean;
     procedure MenuStdClick(Sender: TObject);
     procedure MenuStdPopup(Sender: TObject);
@@ -1570,7 +1567,6 @@ type
     procedure TimerBlinkTick(Sender: TObject);
     procedure TimerScrollTick(Sender: TObject);
     procedure TimerNiceScrollTick(Sender: TObject);
-    procedure TimerDelayedParsingTick(Sender: TObject);
     procedure TimerFlickerTick(Sender: TObject);
     procedure TimerHotspotEnterTick(Sender: TObject);
 
@@ -5735,11 +5731,6 @@ begin
   FCursorMinimap:= crDefault;
   FCursorMicromap:= crDefault;
 
-  FTimerDelayedParsing:= TTimer.Create(Self);
-  FTimerDelayedParsing.Enabled:= false;
-  FTimerDelayedParsing.Interval:= 300;
-  FTimerDelayedParsing.OnTimer:= @TimerDelayedParsingTick;
-
   FTimerBlink:= TTimer.Create(Self);
   FTimerBlink.Enabled:= false;
   SetCaretBlinkTime(cInitCaretBlinkTime);
@@ -6093,7 +6084,6 @@ begin
   FLastTextCmd:= 0;
   FLastTextCmdText:= '';
   FLastCommandChangedText:= false;
-  FLastCommandDelayedParsingOnLine:= MaxInt;
   FLastHotspot:= -1;
   FLastCaretY:= -1;
 
@@ -6153,7 +6143,6 @@ begin
   FreeAndNil(FMicromap);
   FreeAndNil(FFold);
   FreeAndNil(FTimerFlicker);
-  FreeAndNil(FTimerDelayedParsing);
   if Assigned(FTimerNiceScroll) then
     FreeAndNil(FTimerNiceScroll);
   if Assigned(FTimerScroll) then
@@ -10154,9 +10143,6 @@ begin
   if Assigned(FTimerNiceScroll) then
     FTimerNiceScroll.Enabled:= false;
 
-  if Assigned(FTimerDelayedParsing) then
-    FTimerDelayedParsing.Enabled:= false;
-
   if Assigned(FTimerFlicker) then
     FTimerFlicker.Enabled:= false;
 end;
@@ -11384,34 +11370,6 @@ procedure TATSynEdit.FlushEditingChangeLog(ALine: SizeInt);
 begin
   if Assigned(FOnChangeLog) then
     FOnChangeLog(Self, ALine);
-end;
-
-procedure TATSynEdit.StartTimerDelayedParsing;
-begin
-  FTimerDelayedParsing.Enabled:= false;
-  FTimerDelayedParsing.Enabled:= FTimersEnabled;
-
-  if Carets.Count>0 then
-    FLastCommandDelayedParsingOnLine:= Min(
-      FLastCommandDelayedParsingOnLine,
-      Max(0, Carets[0].FirstTouchedLine-1)
-      );
-end;
-
-procedure TATSynEdit.TimerDelayedParsingTick(Sender: TObject);
-//to solve CudaText issue #3403
-//const
-//  c: integer=0;
-begin
-  FTimerDelayedParsing.Enabled:= false;
-  if Assigned(FOnChangeLog) then
-    FOnChangeLog(Self, FLastCommandDelayedParsingOnLine);
-  {
-  //debug
-  inc(c);
-  Application.MainForm.Caption:= 'delayed parse: '+inttostr(c)+': '+inttostr(FLastCommandDelayedParsingOnLine);
-  }
-  FLastCommandDelayedParsingOnLine:= MaxInt;
 end;
 
 procedure TATSynEdit.TimerFlickerTick(Sender: TObject);

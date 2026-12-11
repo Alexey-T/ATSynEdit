@@ -862,10 +862,6 @@ begin
       FLastTextCmd:= ACmd;
       FLastTextCmdText:= AText;
     end;
-
-    //to solve CudaText issue #3403
-    if IsCommandForDelayedParsing(ACmd) then
-      StartTimerDelayedParsing;
   end;
 
   //this logic: to make like in SynWrite, option "Fixed column move".

@@ -266,8 +266,6 @@ var
 //will be undone in single step
 function IsCommandToUndoInOneStep(AValue: integer): boolean;
 
-function IsCommandForDelayedParsing(AValue: integer): boolean;
-
 function IsCommandForClipboardAction(AValue: integer): boolean;
 
 procedure IsCommandForMultiCarets(AValue: integer; out AAllowMultiCarets, AMoveDown: boolean);
@@ -288,19 +286,6 @@ begin
 
     cCommand_ClipboardPaste_Begin..
     cCommand_ClipboardPaste_End:
-      Result:= true;
-    else
-      Result:= false;
-  end;
-end;
-
-function IsCommandForDelayedParsing(AValue: integer): boolean;
-//to solve CudaText issue #3403:
-//holding hotkey for 'move lines up/down' breaks syntax highlight
-begin
-  case AValue of
-    cCommand_MoveSelectionUp,
-    cCommand_MoveSelectionDown:
       Result:= true;
     else
       Result:= false;
