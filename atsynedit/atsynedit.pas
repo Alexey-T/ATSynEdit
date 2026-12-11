@@ -2514,6 +2514,9 @@ begin
 
   NCharWidthScaled:= FCharSize.XScaled * FOptRulerFontSizePercents div 100;
   NMarkCount:= 0;
+  //the loop below makes FVisibleColumns+2 marks, so allocate them once
+  if Length(FRulerMarks)<FVisibleColumns+2 then
+    SetLength(FRulerMarks, FVisibleColumns+2);
 
   for i:= NRulerStart to NRulerStart+FVisibleColumns+1 do
   begin
@@ -2585,8 +2588,6 @@ begin
       NMarkHeight:= ATEditorScale(FOptRulerMarkSizeSmall);
 
     //marks are collected and painted by one call, it is much faster than a line for each mark
-    if NMarkCount>=Length(FRulerMarks) then
-      SetLength(FRulerMarks, NMarkCount*2+16);
     FRulerMarks[NMarkCount]:= Rect(NCoordX, FRectRuler.Bottom-1-NMarkHeight, NCoordX+1, FRectRuler.Bottom-1);
     Inc(NMarkCount);
   end;
@@ -5234,15 +5235,6 @@ begin
   GutterItem:= FGutter[FGutterBandFolding];
   if GutterItem.Visible then
   begin
-    //this band is filled for each line, because DoPaintGutterFolding paints the line down
-    //1 pixel below the line rect, and the next line must paint over it
-    DoPaintGutterBandBG(C,
-      FColorGutterFoldBG,
-      GutterItem.Left,
-      ARect.Top,
-      GutterItem.Right,
-      ARect.Bottom,
-      false);
     DoPaintGutterFolding(C,
       AWrapIndex,
       AFoldRangeWithCaret,
@@ -10442,7 +10434,7 @@ var
       CanvasLineVert(C,
         CoordXCenter,
         CoordYCenter,
-        ACoord2.Y+1
+        ACoord2.Y
         );
   end;
   //
