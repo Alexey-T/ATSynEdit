@@ -4392,9 +4392,12 @@ procedure TATSynEdit.DoPaintLine(C: TCanvas;
   var AScrollHorz: TATEditorScrollInfo;
   const AWrapIndex: integer;
   var ATempParts: TATLineParts);
+var
+  NColorFilled: TColor; //color of the last FillOneLine
   //
   procedure FillOneLine(AFillColor: TColor);
   begin
+    NColorFilled:= AFillColor;
     CanvasFillRect(C,
       Rect(
         ARectLine.Left,
@@ -4643,6 +4646,9 @@ begin
       SetLength(StrOutput, NCount);
 
     TextOutProps.Editor:= Self;
+    //parts with the BG color of the line don't need to fill their BG again
+    TextOutProps.LineBgFilled:= true;
+    TextOutProps.LineBgColor:= NColorFilled;
     TextOutProps.HasAsciiNoTabs:= not FFontProportional and St.LinesHasAsciiNoTabs[NLinesIndex];
     TextOutProps.SuperFast:= bLineHuge;
     TextOutProps.TabHelper:= FTabHelper;
