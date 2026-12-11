@@ -55,14 +55,55 @@ type
     Antialiased: Boolean;
   end;
 
+  // Part of a laid out string which is drawn with one font: the font of the
+  // canvas, or a fallback font which CoreText took for chars missing in it.
+  TLaidRun = record
+    Font: CTFontRef;   // retained
+    First: Integer;    // index in TLaidText.Glyphs/Positions
+    Count: Integer;
+  end;
+
+  // Laid out string: all that is needed to draw it again without CoreText
+  // layout. It depends on the font and the text only, not on the position,
+  // the color and the context.
+  TLaidText = record
+    Text: UnicodeString; // cache key, with FontIndex
+    FontIndex: Integer;  // cache key: index in CachedFonts
+    Hash: Cardinal;
+    Next: Integer;       // next item with the same hash bucket, or -1
+    Runs: array of TLaidRun;
+    RunCount: Integer;
+    Glyphs: array of CGGlyph;
+    Positions: array of CGPoint; // relative to the text position
+    Width: Double;
+  end;
+  PLaidText = ^TLaidText;
+
+const
+  // Cache of laid out strings. On each repaint the editor draws almost the same
+  // strings (tokens of the visible lines) as on the previous one, so the layout,
+  // which takes more time than the drawing, is made once per string.
+  // When the cache is full, it is cleared at once: it is refilled by one repaint.
+  MaxLaidTexts = 8192;
+  MaxLaidChars = 400000;     // limit of the total length of cached strings
+  MaxLaidTextLen = 2000;     // longer strings are not cached
+  LaidBucketCount = 16384;   // power of 2
+
 var
   CachedFonts: array[0..MaxCachedFonts - 1] of TCachedFont;
   CachedCount: Integer = 0;
+
+  LaidTexts: array of TLaidText;      // allocated on the first use
+  LaidBuckets: array of Integer;      // index in LaidTexts, or -1
+  LaidCount: Integer = 0;
+  LaidChars: Integer = 0;
+  LaidTemp: TLaidText;                // for strings which are not cached
 
   // State kept between LowerTextout_Begin and LowerTextout_End.
   BegunCG: CGContextRef = nil; // not nil: its graphics state is saved, LowerTextout_End restores it
   BegunHeight: Integer = 0;
   BegunFont: CTFontRef = nil;
+  BegunFontIndex: Integer = 0; // index in CachedFonts
   BegunAttrs: CFDictionaryRef = nil;
   BegunAscent: Integer = 0;
   BegunUnderlinePos: Integer = 0;
@@ -107,10 +148,38 @@ end;
   LCL itself passes TCocoaFont.Font into kCTFontAttributeName).
   The NSFont pointer is retained: the canvas can free its TCocoaFont at any
   time, the cache must not hold a dangling pointer. }
+procedure ClearLaidText(var L: TLaidText);
+var
+  j: Integer;
+begin
+  for j := 0 to L.RunCount - 1 do
+    if L.Runs[j].Font <> nil then
+      CFRelease(L.Runs[j].Font);
+  L.RunCount := 0;
+  L.Text := '';
+  L.Runs := nil;
+  L.Glyphs := nil;
+  L.Positions := nil;
+end;
+
+procedure ClearLaidTexts;
+var
+  j: Integer;
+begin
+  for j := 0 to LaidCount - 1 do
+    ClearLaidText(LaidTexts[j]);
+  LaidCount := 0;
+  LaidChars := 0;
+  for j := 0 to High(LaidBuckets) do
+    LaidBuckets[j] := -1;
+end;
+
 procedure ClearCachedFonts;
 var
   j: Integer;
 begin
+  // laid out strings refer to the cached fonts by index
+  ClearLaidTexts;
   for j := 0 to CachedCount - 1 do
   begin
     if CachedFonts[j].Attrs <> nil then
@@ -191,7 +260,8 @@ output is as cheap as possible (the same contract as in LowerCanvasText_Qt5/Qt6)
   graphics state of the CG context of the canvas and sets all that is the
   same for every string: flipped coordinates, antialiasing, color, line
   width. Called once per series of outputs.
-- LowerTextout_Out(X, Y, S): draws the string with CoreText.
+- LowerTextout_Out(X, Y, S): draws the string with CoreText; the layout
+  of the string is taken from the cache.
   Y is the top of the text, the baseline lands at Y + ascent of the base
   font (cached), the same contract NativeTextOut had.
   It must not leave the graphics state changed, and the caller must not
@@ -200,31 +270,22 @@ output is as cheap as possible (the same contract as in LowerCanvasText_Qt5/Qt6)
   It must be called after each Begin. The CG context belongs to LCL,
   cached fonts live until unit finalization.
 
-Path 2 against fractional glyph advances (CoreText has no hinting, advances
-of a typical monospaced font are fractional, e.g. Menlo 14pt gives about
-8.4 px; "path 1" of the Qt units - full hinting - does not work on macOS).
-A fractional advance makes CoreText place next glyphs at cumulative
-fractional positions - a string of N chars "creeps" a few pixels away from
-N*advance, while the editor measures columns by rounded integer widths
-(LCL Cocoa GetTextExtentPoint rounds the CTLine width, so the editor's
-char width is Round(advance), and column i is placed at X + i*charWidth).
-Instead of drawing the whole fragment via CTLineDraw (which positions
-glyphs at cumulative fractional advances), the fragment is laid out, but
-each glyph is drawn on an integer grid: the position of glyph j is the sum
-of the per-glyph ROUNDED advances of glyphs 0..j-1:
-- for the common editor case (monospaced font, ASCII fragment) every
-  rounded advance equals the editor's char width, so glyph j lands exactly
-  at X + j*TextWidth(char) - the same grid the editor uses for the caret,
-  selection and column highlighting;
-- rounding each advance (not the cumulative sum!) keeps the grid aligned
-  with the editor on long lines: rounding the cumulative sum would drift
-  from the editor grid by up to N*0.5 px;
-- combining marks have zero advance and stay on the origin of their base
-  char; per-glyph deviations of bold/italic faces are quantized the same
-  deterministic way for every repaint.
-This is the same approach LCL itself uses in TCocoaContext.TextOut when
-the caller passes inter-char deltas (CharsDelta): cumulative integer
-positions are fed into CTFontDrawGlyphs.
+Glyph positions. CoreText has no hinting: the advance of a typical monospaced
+font is fractional, e.g. about 9.63 px for Menlo 12 px. The glyphs are drawn
+at these fractional advances, like CTLineDraw places them: the origin of
+glyph j is the sum of the advances of glyphs 0..j-1, not rounded.
+So the editor must count the columns with the same fractional char width:
+ATEditorOptions.PreciseCalculationOfCharWidth must be True on macOS (the
+char width is the width of 64 chars / 64). With the rounded char width the
+caret is 60..130 px away from the text at column 300.
+The Qt units do the opposite: they make each advance integer.
+
+Layout cache. The layout of a string (CFString, attributed string, CTLine,
+reading of glyphs and advances) takes more time than its drawing, and it
+depends on the font and the text only. On each repaint the editor draws
+almost the same strings as on the previous one, so the laid out strings are
+kept in a cache (TLaidText), and LowerTextout_Out for a cached string is
+only CTFontDrawGlyphs.
 }
 
 procedure LowerTextout_Begin(C: TCanvas);
@@ -264,6 +325,7 @@ begin
   { Fast path: the font is already in the cache }
 
   BegunFont := CachedFonts[idx].Font;
+  BegunFontIndex := idx;
   BegunAttrs := CachedFonts[idx].Attrs;
   BegunAscent := CachedFonts[idx].Ascent;
   BegunUnderlinePos := CachedFonts[idx].UnderlinePos;
@@ -288,30 +350,28 @@ begin
   CGContextSetLineWidth(CG, CachedFonts[idx].UnderlineThick);
 end;
 
-procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
+{ Lays out AText with the font of the series: fills the glyphs and their
+  positions. Result is False if CoreText failed. }
+function LayoutText(const AText: UnicodeString; var L: TLaidText): Boolean;
 var
   Str: CFStringRef;
   AttrStr: CFAttributedStringRef;
   CoreLine: CTLineRef;
   Runs: CFArrayRef;
-  RunCount, RunIdx: Integer;
+  RunIdx: Integer;
   CurRun: CTRunRef;
-  CurGlyphCount: Integer;
-  Glyphs: array of CGGlyph = nil;
+  CurGlyphCount, GlyphCount: Integer;
   Advances: array of CGSize = nil;
-  Positions: array of CGPoint = nil;
   j: Integer;
   CumX: Double;
-  YPrime, BaseY: CGFloat;
-  CG: CGContextRef;
   RunFont: CTFontRef;
 begin
-  CG := BegunCG;
-  if (CG = nil) or (AText = '') then
-    exit;
+  Result := False;
+  L.RunCount := 0;
+  L.Width := 0;
 
   // The string, the attributed string and the line are made from the text,
-  // so they are created (and must be released) for each call.
+  // so they are created (and must be released) for each layout.
   // The attributed string copies the text and the line keeps all it needs,
   // so each source object is released as soon as the next one is created.
   Str := CFStringCreateWithCharacters(kCFAllocatorDefault,
@@ -328,39 +388,33 @@ begin
     exit;
 
   try
-    YPrime := BegunHeight - AY - BegunAscent;
-    CGContextSetTextPosition(CG, AX, YPrime);
-    BaseY := 0; // all positions are relative to the text position
-
     Runs := CTLineGetGlyphRuns(CoreLine);
-    RunCount := CFArrayGetCount(Runs);
+    GlyphCount := CTLineGetGlyphCount(CoreLine);
+    SetLength(L.Glyphs, GlyphCount);
+    SetLength(L.Positions, GlyphCount);
+    SetLength(L.Runs, CFArrayGetCount(Runs));
+    SetLength(Advances, GlyphCount);
+
+    GlyphCount := 0;
     CumX := 0;
-    for RunIdx := 0 to RunCount - 1 do
+    for RunIdx := 0 to CFArrayGetCount(Runs) - 1 do
     begin
       CurRun := CTRunRef(CFArrayGetValueAtIndex(Runs, RunIdx));
       CurGlyphCount := CTRunGetGlyphCount(CurRun);
       if CurGlyphCount <= 0 then
         Continue;
 
-      SetLength(Glyphs, CurGlyphCount);
-      CTRunGetGlyphs(CurRun, CFRangeMake(0, 0), @Glyphs[0]);
-
-      SetLength(Advances, CurGlyphCount);
+      CTRunGetGlyphs(CurRun, CFRangeMake(0, 0), @L.Glyphs[GlyphCount]);
       CTRunGetAdvances(CurRun, CFRangeMake(0, 0), @Advances[0]);
 
-      // Path 2: each glyph origin is the sum of the per-glyph ROUNDED
-      // advances - a deterministic integer pixel grid. This mirrors
-      // LCL's own TCocoaContext.TextOut with CharsDelta (integer
-      // inter-char deltas from the editor) and matches the editor's
-      // column grid exactly: the editor measures a monospaced char as
-      // Round(advance) and places column i at X + i*charWidth.
-      // Rounding the cumulative sum instead would drift from the
-      // editor grid by up to N*0.5 px on long lines.
-      SetLength(Positions, CurGlyphCount);
+      // Each glyph origin is the sum of the advances of the previous glyphs,
+      // as CoreText gives them (fractional), like CTLineDraw places them.
+      // The editor counts the columns with the same fractional char width
+      // (ATEditorOptions.PreciseCalculationOfCharWidth).
       for j := 0 to CurGlyphCount - 1 do
       begin
-        Positions[j].x := CumX;
-        Positions[j].y := BaseY;
+        L.Positions[GlyphCount + j].x := CumX;
+        L.Positions[GlyphCount + j].y := 0;
         CumX := CumX + Advances[j].width;
       end;
 
@@ -368,30 +422,125 @@ begin
         kCTFontAttributeName));
       if RunFont = nil then
         RunFont := BegunFont;
-      CTFontDrawGlyphs(RunFont, @Glyphs[0], @Positions[0],
-        CurGlyphCount, CG);
+      L.Runs[L.RunCount].Font := CTFontRef(CFRetain(RunFont));
+      L.Runs[L.RunCount].First := GlyphCount;
+      L.Runs[L.RunCount].Count := CurGlyphCount;
+      Inc(L.RunCount);
+      Inc(GlyphCount, CurGlyphCount);
     end;
-
-    // underline/strikeout are not drawn by CTFontDrawGlyphs,
-    // paint them manually like LCL does;
-    // in the flipped coordinates Y grows down from the baseline,
-    // so the underline is at +UnderlinePos
-    if (fsUnderline in BegunStyle) or (fsStrikeOut in BegunStyle) then
-    begin
-      if fsUnderline in BegunStyle then
-      begin
-        CGContextMoveToPoint(CG, AX, YPrime + BegunUnderlinePos);
-        CGContextAddLineToPoint(CG, AX + Round(CumX), YPrime + BegunUnderlinePos);
-      end;
-      if fsStrikeOut in BegunStyle then
-      begin
-        CGContextMoveToPoint(CG, AX, YPrime + BegunStrikeoutPos);
-        CGContextAddLineToPoint(CG, AX + Round(CumX), YPrime + BegunStrikeoutPos);
-      end;
-      CGContextStrokePath(CG);
-    end;
+    L.Width := CumX;
+    Result := True;
   finally
     CFRelease(CoreLine);
+  end;
+end;
+
+{ Gives the laid out AText for the font of the series: from the cache, or
+  lays it out and adds to the cache. Result is nil if CoreText failed. }
+function GetLaidText(const AText: UnicodeString): PLaidText;
+var
+  Hash: Cardinal;
+  Len, Bucket, Idx, j: Integer;
+  P: PWord;
+begin
+  Len := Length(AText);
+
+  // long strings are rare and take much memory, they are not cached
+  if Len > MaxLaidTextLen then
+  begin
+    ClearLaidText(LaidTemp);
+    if LayoutText(AText, LaidTemp) then
+      Result := @LaidTemp
+    else
+      Result := nil;
+    exit;
+  end;
+
+  // FNV-1a hash of the font and the chars
+  Hash := 2166136261 xor Cardinal(BegunFontIndex);
+  P := PWord(Pointer(AText));
+  {$push}{$Q-}{$R-}
+  for j := 0 to Len - 1 do
+    Hash := (Hash xor P[j]) * 16777619;
+  {$pop}
+  Bucket := Hash and (LaidBucketCount - 1);
+
+  if LaidBuckets = nil then
+  begin
+    SetLength(LaidTexts, MaxLaidTexts);
+    SetLength(LaidBuckets, LaidBucketCount);
+    for j := 0 to High(LaidBuckets) do
+      LaidBuckets[j] := -1;
+  end;
+
+  Idx := LaidBuckets[Bucket];
+  while Idx >= 0 do
+  begin
+    Result := @LaidTexts[Idx];
+    if (Result^.Hash = Hash) and (Result^.FontIndex = BegunFontIndex) and
+      (Result^.Text = AText) then
+      exit;
+    Idx := Result^.Next;
+  end;
+
+  if (LaidCount >= MaxLaidTexts) or (LaidChars + Len > MaxLaidChars) then
+    ClearLaidTexts;
+
+  Result := @LaidTexts[LaidCount];
+  if not LayoutText(AText, Result^) then
+  begin
+    ClearLaidText(Result^);
+    exit(nil);
+  end;
+  Result^.Text := AText;
+  Result^.FontIndex := BegunFontIndex;
+  Result^.Hash := Hash;
+  Result^.Next := LaidBuckets[Bucket];
+  LaidBuckets[Bucket] := LaidCount;
+  Inc(LaidCount);
+  Inc(LaidChars, Len);
+end;
+
+procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
+var
+  L: PLaidText;
+  CG: CGContextRef;
+  YPrime: CGFloat;
+  j: Integer;
+begin
+  CG := BegunCG;
+  if (CG = nil) or (AText = '') then
+    exit;
+
+  L := GetLaidText(AText);
+  if L = nil then
+    exit;
+
+  YPrime := BegunHeight - AY - BegunAscent;
+  // positions of the glyphs are relative to the text position
+  CGContextSetTextPosition(CG, AX, YPrime);
+
+  for j := 0 to L^.RunCount - 1 do
+    CTFontDrawGlyphs(L^.Runs[j].Font, @L^.Glyphs[L^.Runs[j].First],
+      @L^.Positions[L^.Runs[j].First], L^.Runs[j].Count, CG);
+
+  // underline/strikeout are not drawn by CTFontDrawGlyphs,
+  // paint them manually like LCL does;
+  // in the flipped coordinates Y grows down from the baseline,
+  // so the underline is at +UnderlinePos
+  if (fsUnderline in BegunStyle) or (fsStrikeOut in BegunStyle) then
+  begin
+    if fsUnderline in BegunStyle then
+    begin
+      CGContextMoveToPoint(CG, AX, YPrime + BegunUnderlinePos);
+      CGContextAddLineToPoint(CG, AX + Round(L^.Width), YPrime + BegunUnderlinePos);
+    end;
+    if fsStrikeOut in BegunStyle then
+    begin
+      CGContextMoveToPoint(CG, AX, YPrime + BegunStrikeoutPos);
+      CGContextAddLineToPoint(CG, AX + Round(L^.Width), YPrime + BegunStrikeoutPos);
+    end;
+    CGContextStrokePath(CG);
   end;
 end;
 
@@ -413,6 +562,7 @@ initialization
 
 finalization
   LowerTextout_End();
+  ClearLaidText(LaidTemp);
   ClearCachedFonts;
 
 end.
