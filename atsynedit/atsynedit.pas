@@ -885,6 +885,7 @@ type
     FGutterBandSeparator: integer;
     FGutterBandEmpty: integer;
     FGutterBandDecor: integer;
+    FRulerMarks: array of TRect; //rects of ruler marks, collected to paint them by one call
     FGutterCoords: array of record RectLine: TRect; WrapIndex: integer; end;
     FColorFont: TColor;
     FColorBG: TColor;
@@ -2494,7 +2495,7 @@ end;
 procedure TATSynEdit.DoPaintRuler(C: TCanvas);
 var
   NCoordX, NPrevFontSize, NFontSize, NRulerStart, NOutput,
-  NTopIndent, NMarkHeight, i: integer;
+  NTopIndent, NMarkHeight, NMarkCount, i: integer;
   NCharWidthScaled: integer;
   Str: string;
 begin
@@ -2512,6 +2513,7 @@ begin
   CanvasFillRect(C, FRectRuler, FColorRulerBG);
 
   NCharWidthScaled:= FCharSize.XScaled * FOptRulerFontSizePercents div 100;
+  NMarkCount:= 0;
 
   for i:= NRulerStart to NRulerStart+FVisibleColumns+1 do
   begin
@@ -2582,8 +2584,14 @@ begin
     else
       NMarkHeight:= ATEditorScale(FOptRulerMarkSizeSmall);
 
-    CanvasLineVert(C, NCoordX, FRectRuler.Bottom-1-NMarkHeight, FRectRuler.Bottom-1);
+    //marks are collected and painted by one call, it is much faster than a line for each mark
+    if NMarkCount>=Length(FRulerMarks) then
+      SetLength(FRulerMarks, NMarkCount*2+16);
+    FRulerMarks[NMarkCount]:= Rect(NCoordX, FRectRuler.Bottom-1-NMarkHeight, NCoordX+1, FRectRuler.Bottom-1);
+    Inc(NMarkCount);
   end;
+
+  CanvasFillRects(C, FRulerMarks, NMarkCount, Colors.RulerFont);
 
   CanvasLineHorz(C, FRectRuler.Left, FRectRuler.Bottom-1, FRectRuler.Right);
 
@@ -5139,14 +5147,8 @@ begin
   else
     NLineBottom:= ARect.Bottom;
 
-  //paint area over scrolled text
-  CanvasFillRect(C, Rect(
-      FRectGutter.Left,
-      ARect.Top,
-      FRectGutter.Right,
-      ARect.Bottom),
-    FColorGutterBG
-    );
+  //the BG of the gutter, and the BG of the bands separator/empty, are already
+  //filled for the entire height by DoPaintGutter, so they are not filled again for each line
 
   //gutter band: number
   GutterItem:= FGutter[FGutterBandNumbers];
@@ -5232,6 +5234,8 @@ begin
   GutterItem:= FGutter[FGutterBandFolding];
   if GutterItem.Visible then
   begin
+    //this band is filled for each line, because DoPaintGutterFolding paints the line down
+    //1 pixel below the line rect, and the next line must paint over it
     DoPaintGutterBandBG(C,
       FColorGutterFoldBG,
       GutterItem.Left,
@@ -5262,27 +5266,6 @@ begin
         false);
   end;
 
-  //gutter band: separator
-  GutterItem:= FGutter[FGutterBandSeparator];
-  if GutterItem.Visible then
-    DoPaintGutterBandBG(C,
-      Colors.GutterSeparatorBG,
-      GutterItem.Left,
-      ARect.Top,
-      GutterItem.Right,
-      ARect.Bottom,
-      false);
-
-  //gutter band: empty indent
-  GutterItem:= FGutter[FGutterBandEmpty];
-  if GutterItem.Visible then
-    DoPaintGutterBandBG(C,
-      FColorBG,
-      GutterItem.Left,
-      ARect.Top,
-      GutterItem.Right,
-      ARect.Bottom,
-      false);
 end;
 
 
