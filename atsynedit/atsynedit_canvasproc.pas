@@ -76,6 +76,9 @@ type
     DrawEvent: TATSynEditDrawLineEvent;
     ControlWidth: integer; //width of editor control, plus small delta to render 2 edge chars
     SpacingTopEdge: integer; //Y offset, additional to Y coord of line (to emulate indent of 1st line from top edge)
+    LineBgFilled: boolean; //caller has already filled LineBgRect with LineBgColor; parts with this BG color, which are inside this rect, are not filled again
+    LineBgColor: TColor;
+    LineBgRect: TRect;
     SpacingTop: integer; //Y offset, from text inside each line
     ShowUnprinted: boolean; //unprinted chars: global enabling flag
     ShowUnprintedSpacesTrailing: boolean;
@@ -1593,14 +1596,34 @@ var
   PartStr: UnicodeString;
   PartRect: TRect;
   PartOffset, PixOffset1, PixOffset2: integer;
+  bPartBgFilled: boolean; //background of the current part must not be filled, the caller already filled it
+  bPrevPartOverhang: boolean; //background of the previous part was filled wider than the part (italic)
+  //
+  function _IsPartBgFilled(APart: PATLinePart): boolean; inline;
+  //True if PartRect is inside the rect, which the caller filled with the BG color of the part.
+  //Filling it again changes nothing, and a line of lexer tokens gives many such fills.
+  begin
+    Result:= AProps.LineBgFilled and
+      (APart^.ColorBG=AProps.LineBgColor) and
+      (PartRect.Left>=AProps.LineBgRect.Left) and
+      (PartRect.Right<=AProps.LineBgRect.Right) and
+      (PartRect.Top>=AProps.LineBgRect.Top) and
+      (PartRect.Bottom<=AProps.LineBgRect.Bottom);
+  end;
   //
   procedure _PaintPart(APart: PATLinePart);
   var
     BufW: UnicodeString = '';
     DxPointer: PInteger = nil;
     Flags: TATEditorTextOutFlags = [];
+    PartRectPtr: PRect;
     tick: QWord;
   begin
+    if bPartBgFilled then
+      PartRectPtr:= nil
+    else
+      PartRectPtr:= @PartRect;
+
     if AProps.HasAsciiNoTabs and not ATEditorOptions.TextoutNeedsOffsets then
     begin
       BufW:= PartStr;
@@ -1635,7 +1658,7 @@ var
       C.Font.Size,
       APart^.ColorFont,
       APart^.ColorBG,
-      @PartRect,
+      PartRectPtr,
       DxPointer,
       Flags
       );
@@ -1738,6 +1761,9 @@ begin
       if (iPart>0) and ((AParts^[iPart-1].FontStyles and afsFontItalic)<>0) then
         Inc(PartRect.Left, NDeltaForItalic);
       }
+      //the line is already filled with this color
+      if _IsPartBgFilled(PartPtr) then Continue;
+
       if (not bPrevColorInited) or (PartPtr^.ColorBG<>PrevColor) then
       begin
         PrevColor:= PartPtr^.ColorBG;
@@ -1750,6 +1776,7 @@ begin
 
     //next, process non-space parts
     NLastPart:= 0;
+    bPrevPartOverhang:= false;
     for iPart:= 0 to High(TATLineParts) do
     begin
       if bPartsSpaces[iPart] then Continue;
@@ -1786,6 +1813,10 @@ begin
       //with font eg "Fira Code Retina"
       if bItalic then
         Inc(PartRect.Right, NDeltaForItalic);
+
+      //if the previous part filled its BG wider than itself, this part must paint over it, as before
+      bPartBgFilled:= not bPrevPartOverhang and _IsPartBgFilled(PartPtr);
+      bPrevPartOverhang:= bItalic and not bPartBgFilled;
 
       _PaintPart(PartPtr);
 
