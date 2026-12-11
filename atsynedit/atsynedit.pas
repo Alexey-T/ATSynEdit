@@ -4393,19 +4393,21 @@ procedure TATSynEdit.DoPaintLine(C: TCanvas;
   const AWrapIndex: integer;
   var ATempParts: TATLineParts);
 var
-  NColorFilled: TColor; //color of the last FillOneLine
+  NColorFilled: TColor; //color of the line BG
   //
   procedure FillOneLine(AFillColor: TColor);
   begin
     NColorFilled:= AFillColor;
-    CanvasFillRect(C,
-      Rect(
-        ARectLine.Left,
-        ARectLine.Top+FSpacingTopEdge1,
-        ARectLine.Right,
-        ARectLine.Bottom+FSpacingTopEdge1),
-      AFillColor
-      );
+    //DoPaintText already filled the text area with FColorBG
+    if AFillColor<>FColorBG then
+      CanvasFillRect(C,
+        Rect(
+          ARectLine.Left,
+          ARectLine.Top+FSpacingTopEdge1,
+          ARectLine.Right,
+          ARectLine.Bottom+FSpacingTopEdge1),
+        AFillColor
+        );
   end;
   //
 var
@@ -4586,8 +4588,6 @@ begin
     if (NLinesIndex+1) mod FOptZebraStep = 0 then
       NColorEntire:= ColorBlend(NColorEntire, FColorFont, FOptZebraAlphaBlend);
 
-  FillOneLine(NColorEntire{, ARectLine.Left});
-
   //paint line
   if StrOutput<>'' then
   begin
@@ -4604,6 +4604,13 @@ begin
       true,
       true
       );
+
+    //fill the line only once: with ColorAfterEol (if the adapter gives it) or with the line color.
+    //text parts paint their own BG over it, so ColorAfterEol is visible only after the text.
+    if FOptShowFullHilite and (NColorAfter<>clNone) then
+      FillOneLine(NColorAfter)
+    else
+      FillOneLine(NColorEntire);
 
     if ATempParts[0].Offset<0 then
     begin
@@ -4626,11 +4633,6 @@ begin
       if NDimValue>0 then //-1: no ranges found, 0: no effect
         DoPartsDim(ATempParts, NDimValue, FColorBG);
     end;
-
-    //adapter may return ColorAfterEol, paint it
-    if FOptShowFullHilite then
-      if NColorAfter<>clNone then
-        FillOneLine(NColorAfter{, CurrPointText.X});
 
     Event:= FOnDrawLine;
 
@@ -4719,15 +4721,17 @@ begin
   else
   //paint empty line bg
   begin
+    NColorAfter:= clNone;
     if FOptShowFullHilite and
       (ChosenBackColorEnum<>TATEditorChosenBackColor.MarkedRangeBG) then
-    begin
-      NColorAfter:= clNone;
       //visible StrOutput is empty, but the line itself may be not empty (because of horz scroll)
       DoCalcPosColor(NLineLen, NLinesIndex, NColorAfter, true);
-      if NColorAfter<>clNone then
-        FillOneLine(NColorAfter{, ARectLine.Left});
-    end;
+
+    //fill the line only once, see above
+    if NColorAfter<>clNone then
+      FillOneLine(NColorAfter)
+    else
+      FillOneLine(NColorEntire);
 
     DoPaintSelectedLineBG(C, ACharSize, ARectLine,
       CurrPoint,
