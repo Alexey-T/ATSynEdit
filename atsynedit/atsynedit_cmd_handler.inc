@@ -776,7 +776,7 @@ var
   Res: TATCommandResults;
   Str: string;
   bTooManyCarets: boolean;
-  NCommandCode: integer;
+  NCommandCode, NPrevLineCount: integer;
   i: integer;
 begin
   if ACmd<=0 then Exit;
@@ -785,6 +785,7 @@ begin
   FLastCommandMakesColumnSel:= false;
   DoHotspotsExit;
   St:= Strings;
+  NPrevLineCount:= St.Count;
 
   if AText<>'' then
     Str:= UTF8Encode(AText)
@@ -822,9 +823,7 @@ begin
     DoSelect_None;
 
   if ACmd and cCmdFlag_Caret <> 0 then
-  begin
     St.SetGroupMark;
-  end;
 
   //support CudaText #3084
   St.SetNewCommandMark;
@@ -847,11 +846,12 @@ begin
       SetEnabledSlowEvents(true);
   end;
 
+  if St.Count<>NPrevLineCount then
+    Include(Res, TATCommandResult.LineCountChange);
+
   if IsCommandResults_CaretMove(Res) then
     if not FLastCommandMakesColumnSel then
-    begin
       ClearSelRectPoints;
-    end;
 
   FLastCommandChangedText2:= FLastCommandChangedText;
   FLastCommandChangedText:= TATCommandResult.Text in Res;

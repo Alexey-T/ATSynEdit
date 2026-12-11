@@ -280,6 +280,7 @@ type
     KeepColumnSel,    //Restore previous column selection, if command changed it.
     Scroll,           //Some scrolling was made.
     UndoRedo,         //Undo or Redo action was made.
+    LineCountChange,  //Strings.Count was changed.
     State             //Some properties of editor were changed (e.g. word-wrap state).
     );
   TATCommandResults = set of TATCommandResult;
