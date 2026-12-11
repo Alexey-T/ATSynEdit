@@ -776,7 +776,8 @@ var
   Res: TATCommandResults;
   Str: string;
   bTooManyCarets: boolean;
-  NCommandCode, NPrevLineCount: integer;
+  NCommandCode: integer;
+  NPrevLineCount: SizeInt;
   i: integer;
 begin
   if ACmd<=0 then Exit;
@@ -795,7 +796,12 @@ begin
   if AInvoke<>TATCommandInvoke.HotkeyChar then
     FCommandLog.Add(ACmd, AInvoke, Str);
 
-  if DoEventCommand(ACmd, AInvoke, Str) then Exit;
+  if DoEventCommand(ACmd, AInvoke, Str) then
+  begin
+    FLastCommandChangedLineCount:= false;
+    FLastCommandChangedText:= false;
+    Exit;
+  end;
 
   if IsCommandToUndoInOneStep(ACmd) then
     NCommandCode:= ACmd
