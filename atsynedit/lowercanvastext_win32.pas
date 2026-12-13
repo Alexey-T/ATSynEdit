@@ -57,7 +57,7 @@ var
 begin
   if AText='' then exit;
 
-  if ALigatures and not SStringHasCharsBadForLigatures(AText) then
+  if ALigatures and (Length(AText)>1) and not SStringHasCharsBadForLigatures(AText) then
   begin
     NumGlyphs:= Min(Length(AText), Length(_Glyphs));
     _CharPlaceInfo:= Default(GCP_RESULTSW);
@@ -72,7 +72,7 @@ begin
     end;
   end;
 
-  Windows.TextOutW(_DC, AX, AY, PWChar(AText), Length(AText));
+  Windows.ExtTextOutW(_DC, AX, AY, 0, nil, PWChar(AText), Length(AText), nil);
 end;
 
 procedure LowerTextout_End();
