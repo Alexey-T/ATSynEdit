@@ -10,11 +10,10 @@ unit LowerCanvasText_Cocoa;
 interface
 
 uses
-  Graphics;
+  Graphics,
+  LowerCanvasText;
 
-procedure LowerTextout_Begin(C: TCanvas);
-procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
-procedure LowerTextout_End();
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);
 
 implementation
 
@@ -288,6 +287,8 @@ kept in a cache (TLaidText), and LowerTextout_Out for a cached string is
 only CTFontDrawGlyphs.
 }
 
+procedure LowerTextout_End(); forward;
+
 procedure LowerTextout_Begin(C: TCanvas);
 var
   CocoaDC: TCocoaContext;
@@ -555,6 +556,28 @@ begin
   BegunAttrs := nil;
   BegunAscent := 0;
   BegunStyle := [];
+end;
+
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);
+var
+  Item: PLowerTextoutItem;
+  DC: HDC;
+  iItem: integer;
+begin
+  DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+  LowerTextout_Begin(C);
+
+  for iItem:= 0 to AItemCount-1 do
+  begin
+    Item:= @AItems[iItem];
+    LowerTextout_Out(
+      Item^.X,
+      Item^.Y,
+      Item^.Text
+      );
+  end;
+
+  LowerTextout_End;
 end;
 
 initialization
