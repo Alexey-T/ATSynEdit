@@ -78,6 +78,15 @@ type
   end;
   PLaidText = ^TLaidText;
 
+  // Glyphs of one font in the current batch, at absolute positions.
+  TGlyphGroup = record
+    Font: CTFontRef;   // retained while the batch is collected
+    Glyphs: array of CGGlyph;
+    Positions: array of CGPoint;
+    Count: Integer;
+  end;
+  PGlyphGroup = ^TGlyphGroup;
+
 const
   // Cache of laid out strings. On each repaint the editor draws almost the same
   // strings (tokens of the visible lines) as on the previous one, so the layout,
@@ -97,6 +106,14 @@ var
   LaidCount: Integer = 0;
   LaidChars: Integer = 0;
   LaidTemp: TLaidText;                // for strings which are not cached
+
+  // Glyphs of the current batch, grouped by font; the arrays are kept
+  // between batches, to not allocate them on each repaint.
+  Groups: array of TGlyphGroup;
+  GroupCount: Integer = 0;
+  GroupLast: Integer = 0;   // index of the last used group
+  Lines: array of CGPoint;  // underline/strikeout segments: pairs of points
+  LineCount: Integer = 0;
 
   // State kept between LowerTextout_Begin and LowerTextout_End.
   BegunCG: CGContextRef = nil; // not nil: its graphics state is saved, LowerTextout_End restores it
@@ -251,23 +268,25 @@ begin
 end;
 
 {
-Text output via CoreText, split into three procedures so that each line
-output is as cheap as possible (the same contract as in LowerCanvasText_Qt5/Qt6):
+Text output via CoreText. LowerTextout_OutBatch draws all items of a batch
+(the same font, style and color) in three steps:
 
 - LowerTextout_Begin(C): takes the font properties of the canvas (family,
   size, style, color), finds/creates a cached font record, saves the
   graphics state of the CG context of the canvas and sets all that is the
   same for every string: flipped coordinates, antialiasing, color, line
-  width. Called once per series of outputs.
-- LowerTextout_Out(X, Y, S): draws the string with CoreText; the layout
-  of the string is taken from the cache.
+  width.
+- BatchAdd(X, Y, S) for each item: takes the layout of the string from the
+  cache and appends its glyphs, at absolute positions, to the glyph group of
+  their font (the font of the canvas, or a fallback font).
   Y is the top of the text, the baseline lands at Y + ascent of the base
   font (cached), the same contract NativeTextOut had.
-  It must not leave the graphics state changed, and the caller must not
-  paint anything else on the canvas between Begin and End.
+- BatchFlush: draws each glyph group with one CTFontDrawGlyphs call, and all
+  underline/strikeout lines with one CGContextStrokeLineSegments call.
+  This is the CoreText counterpart of one ExtTextOutW call with Dx on Windows
+  (issue #435): usually the whole batch is drawn by one or two calls.
 - LowerTextout_End(): restores the graphics state and resets the unit state.
-  It must be called after each Begin. The CG context belongs to LCL,
-  cached fonts live until unit finalization.
+  The CG context belongs to LCL, cached fonts live until unit finalization.
 
 Glyph positions. CoreText has no hinting: the advance of a typical monospaced
 font is fractional, e.g. about 9.63 px for Menlo 12 px. The glyphs are drawn
@@ -283,8 +302,8 @@ Layout cache. The layout of a string (CFString, attributed string, CTLine,
 reading of glyphs and advances) takes more time than its drawing, and it
 depends on the font and the text only. On each repaint the editor draws
 almost the same strings as on the previous one, so the laid out strings are
-kept in a cache (TLaidText), and LowerTextout_Out for a cached string is
-only CTFontDrawGlyphs.
+kept in a cache (TLaidText), and BatchAdd for a cached string only copies
+its glyphs and positions.
 }
 
 procedure LowerTextout_End(); forward;
@@ -502,15 +521,78 @@ begin
   Inc(LaidChars, Len);
 end;
 
-procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
+{ Appends Count glyphs, drawn with AFont, to the glyph group of this font;
+  APositions are relative to (DX, DY). The group retains the font: a fallback
+  font is owned by the laid out strings, and the cache of them can be cleared
+  while the batch is collected. }
+procedure BatchAddGlyphs(AFont: CTFontRef; AGlyphs: CGGlyphPtr; APositions: CGPointPtr;
+  ACount: Integer; DX, DY: CGFloat);
+var
+  G: PGlyphGroup;
+  idx, NewLen, j: Integer;
+begin
+  if ACount <= 0 then
+    exit;
+
+  // most often all glyphs of the batch are of one font, so the last found
+  // group is checked first
+  idx := -1;
+  if (GroupLast < GroupCount) and (Groups[GroupLast].Font = AFont) then
+    idx := GroupLast
+  else
+    for j := 0 to GroupCount - 1 do
+      if Groups[j].Font = AFont then
+      begin
+        idx := j;
+        Break;
+      end;
+
+  if idx < 0 then
+  begin
+    if GroupCount >= Length(Groups) then
+      SetLength(Groups, GroupCount + 4);
+    idx := GroupCount;
+    Inc(GroupCount);
+    Groups[idx].Font := CTFontRef(CFRetain(AFont));
+    Groups[idx].Count := 0;
+  end;
+  GroupLast := idx;
+
+  G := @Groups[idx];
+  if G^.Count + ACount > Length(G^.Glyphs) then
+  begin
+    NewLen := Max(256, Max(G^.Count + ACount, Length(G^.Glyphs) * 2));
+    SetLength(G^.Glyphs, NewLen);
+    SetLength(G^.Positions, NewLen);
+  end;
+
+  Move(AGlyphs^, G^.Glyphs[G^.Count], ACount * SizeOf(CGGlyph));
+  for j := 0 to ACount - 1 do
+  begin
+    G^.Positions[G^.Count + j].x := APositions[j].x + DX;
+    G^.Positions[G^.Count + j].y := APositions[j].y + DY;
+  end;
+  Inc(G^.Count, ACount);
+end;
+
+procedure BatchAddLine(X1, X2, Y: CGFloat);
+begin
+  if LineCount + 2 > Length(Lines) then
+    SetLength(Lines, Max(64, Length(Lines) * 2));
+  Lines[LineCount].x := X1;
+  Lines[LineCount].y := Y;
+  Lines[LineCount + 1].x := X2;
+  Lines[LineCount + 1].y := Y;
+  Inc(LineCount, 2);
+end;
+
+procedure BatchAdd(AX, AY: integer; const AText: UnicodeString);
 var
   L: PLaidText;
-  CG: CGContextRef;
   YPrime: CGFloat;
   j: Integer;
 begin
-  CG := BegunCG;
-  if (CG = nil) or (AText = '') then
+  if AText = '' then
     exit;
 
   L := GetLaidText(AText);
@@ -518,31 +600,40 @@ begin
     exit;
 
   YPrime := BegunHeight - AY - BegunAscent;
-  // positions of the glyphs are relative to the text position
-  CGContextSetTextPosition(CG, AX, YPrime);
 
   for j := 0 to L^.RunCount - 1 do
-    CTFontDrawGlyphs(L^.Runs[j].Font, @L^.Glyphs[L^.Runs[j].First],
-      @L^.Positions[L^.Runs[j].First], L^.Runs[j].Count, CG);
+    BatchAddGlyphs(L^.Runs[j].Font, @L^.Glyphs[L^.Runs[j].First],
+      @L^.Positions[L^.Runs[j].First], L^.Runs[j].Count, AX, YPrime);
 
   // underline/strikeout are not drawn by CTFontDrawGlyphs,
   // paint them manually like LCL does;
   // in the flipped coordinates Y grows down from the baseline,
   // so the underline is at +UnderlinePos
-  if (fsUnderline in BegunStyle) or (fsStrikeOut in BegunStyle) then
+  if fsUnderline in BegunStyle then
+    BatchAddLine(AX, AX + Round(L^.Width), YPrime + BegunUnderlinePos);
+  if fsStrikeOut in BegunStyle then
+    BatchAddLine(AX, AX + Round(L^.Width), YPrime + BegunStrikeoutPos);
+end;
+
+procedure BatchFlush;
+var
+  j: Integer;
+begin
+  for j := 0 to GroupCount - 1 do
   begin
-    if fsUnderline in BegunStyle then
-    begin
-      CGContextMoveToPoint(CG, AX, YPrime + BegunUnderlinePos);
-      CGContextAddLineToPoint(CG, AX + Round(L^.Width), YPrime + BegunUnderlinePos);
-    end;
-    if fsStrikeOut in BegunStyle then
-    begin
-      CGContextMoveToPoint(CG, AX, YPrime + BegunStrikeoutPos);
-      CGContextAddLineToPoint(CG, AX + Round(L^.Width), YPrime + BegunStrikeoutPos);
-    end;
-    CGContextStrokePath(CG);
+    if Groups[j].Count > 0 then
+      CTFontDrawGlyphs(Groups[j].Font, @Groups[j].Glyphs[0],
+        @Groups[j].Positions[0], Groups[j].Count, BegunCG);
+    Groups[j].Count := 0;
+    CFRelease(Groups[j].Font);
+    Groups[j].Font := nil;
   end;
+  GroupCount := 0;
+  GroupLast := 0;
+
+  if LineCount > 0 then
+    CGContextStrokeLineSegments(BegunCG, @Lines[0], LineCount);
+  LineCount := 0;
 end;
 
 procedure LowerTextout_End();
@@ -560,23 +651,23 @@ end;
 
 procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);
 var
-  Item: PLowerTextoutItem;
   DC: HDC;
   iItem: integer;
 begin
   DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+  if DC = 0 then
+    exit;
   LowerTextout_Begin(C);
+  if BegunCG = nil then
+    exit;
+
+  // glyph positions are absolute, so the text position is the origin
+  CGContextSetTextPosition(BegunCG, 0, 0);
 
   for iItem:= 0 to AItemCount-1 do
-  begin
-    Item:= @AItems[iItem];
-    LowerTextout_Out(
-      Item^.X,
-      Item^.Y,
-      Item^.Text
-      );
-  end;
+    BatchAdd(AItems[iItem].X, AItems[iItem].Y, AItems[iItem].Text);
 
+  BatchFlush;
   LowerTextout_End;
 end;
 
