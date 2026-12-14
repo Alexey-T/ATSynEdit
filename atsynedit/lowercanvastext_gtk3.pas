@@ -10,11 +10,10 @@ unit LowerCanvasText_Gtk3;
 interface
 
 uses
-  Graphics;
+  Graphics,
+  LowerCanvasText;
 
-procedure LowerTextout_Begin(C: TCanvas);
-procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
-procedure LowerTextout_End();
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);
 
 implementation
 
@@ -224,6 +223,27 @@ No font state lives in the cairo context anymore: the pango layout holds
 it, so the fragile cairo font-matrix cache invalidation is not needed.
 }
 
+procedure LowerTextout_End();
+begin
+  if BegunLayout <> nil then
+  begin
+    g_object_unref(PGObject(BegunLayout));
+    BegunLayout := nil;
+  end;
+
+  BegunFontDesc := nil;
+  BegunBaseline := 0;
+  BegunToyFont := False;
+  BegunToyName := '';
+
+  if (BegunCt <> nil) and BegunOwnsContext then
+  begin
+    cairo_destroy(BegunCt);
+    BegunOwnsContext := False;
+  end;
+  BegunCt := nil;
+end;
+
 procedure LowerTextout_Begin(C: TCanvas);
 var
   Ctx: TGtk3DeviceContext;
@@ -428,25 +448,26 @@ begin
   end;
 end;
 
-procedure LowerTextout_End();
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);
+var
+  Item: PLowerTextoutItem;
+  DC: HDC;
+  iItem: integer;
 begin
-  if BegunLayout <> nil then
+  DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+  LowerTextout_Begin(C);
+
+  for iItem:= 0 to AItemCount-1 do
   begin
-    g_object_unref(PGObject(BegunLayout));
-    BegunLayout := nil;
+    Item:= @AItems[iItem];
+    LowerTextout_Out(
+      Item^.X,
+      Item^.Y,
+      Item^.Text
+      );
   end;
 
-  BegunFontDesc := nil;
-  BegunBaseline := 0;
-  BegunToyFont := False;
-  BegunToyName := '';
-
-  if (BegunCt <> nil) and BegunOwnsContext then
-  begin
-    cairo_destroy(BegunCt);
-    BegunOwnsContext := False;
-  end;
-  BegunCt := nil;
+  LowerTextout_End;
 end;
 
 var
