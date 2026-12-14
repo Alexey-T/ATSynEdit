@@ -10,11 +10,10 @@ unit LowerCanvasText_Gtk2;
 interface
 
 uses
-  Graphics;
+  Graphics,
+  LowerCanvasText;
 
-procedure LowerTextout_Begin(C: TCanvas);
-procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
-procedure LowerTextout_End();
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);
 
 implementation
 
@@ -244,6 +243,26 @@ Font descriptions are cached per (name, height, bold, italic) like
 in the previous NativeTextOut, so Begin is cheap after the first call too.
 }
 
+procedure LowerTextout_End();
+begin
+  if BegunLayout <> nil then
+  begin
+    g_object_unref(BegunLayout);
+    BegunLayout := nil;
+  end;
+
+  BegunFontDesc := nil;
+  BegunBaseline := 0;
+  BegunToyFont := False;
+  BegunToyName := '';
+
+  if BegunCt <> nil then
+  begin
+    cairo_destroy(BegunCt);
+    BegunCt := nil;
+  end;
+end;
+
 procedure LowerTextout_Begin(C: TCanvas);
 var
   Key: TFontKey;
@@ -423,24 +442,26 @@ begin
   end;
 end;
 
-procedure LowerTextout_End();
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);
+var
+  Item: PLowerTextoutItem;
+  DC: HDC;
+  iItem: integer;
 begin
-  if BegunLayout <> nil then
+  DC:= C.Handle; //it also applies C.Font and C.Brush to DC
+  LowerTextout_Begin(C);
+
+  for iItem:= 0 to AItemCount-1 do
   begin
-    g_object_unref(BegunLayout);
-    BegunLayout := nil;
+    Item:= @AItems[iItem];
+    LowerTextout_Out(
+      Item^.X,
+      Item^.Y,
+      Item^.Text
+      );
   end;
 
-  BegunFontDesc := nil;
-  BegunBaseline := 0;
-  BegunToyFont := False;
-  BegunToyName := '';
-
-  if BegunCt <> nil then
-  begin
-    cairo_destroy(BegunCt);
-    BegunCt := nil;
-  end;
+  LowerTextout_End;
 end;
 
 var

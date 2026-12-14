@@ -41,6 +41,7 @@ uses
   EncConv,
   BGRABitmap,
   BGRABitmapTypes,
+  LowerCanvasText,
   ATStringProc,
   ATStringProc_Separator,
   ATStringProc_Arrays,
@@ -2538,7 +2539,7 @@ begin
               clNone,
               nil,
               nil,
-              [TATEditorTextOutFlag.Ascii]
+              [TLowerTextoutFlag.Ascii]
               );
           end;
         end;
@@ -2557,7 +2558,7 @@ begin
               clNone,
               nil,
               nil,
-              [TATEditorTextOutFlag.Ascii]
+              [TLowerTextoutFlag.Ascii]
               );
           end;
         end;
@@ -2576,7 +2577,7 @@ begin
               clNone,
               nil,
               nil,
-              [TATEditorTextOutFlag.Ascii]
+              [TLowerTextoutFlag.Ascii]
               );
           end;
         end;

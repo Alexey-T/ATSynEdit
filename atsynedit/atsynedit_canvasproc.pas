@@ -20,6 +20,7 @@ uses
   Forms,
   BGRABitmap,
   BGRABitmapTypes,
+  LowerCanvasText,
   ATCanvasPrimitives,
   ATStrings,
   ATStringProc,
@@ -110,14 +111,6 @@ procedure CanvasLineEx(C: TCanvas;
   Color: TColor; Style: TATLineStyle;
   X1, Y1, X2, Y2: integer; AtDown: boolean);
 
-type
-  TATEditorTextOutFlag = (
-    Ascii, //text has only ASCII chars; allows faster string conversion on non-Windows
-    Ligatures, //allow font ligatures (used on Windows only)
-    Proportional //font is proportional; used only with Dx offsets: each char is painted separately at its X
-    );
-  TATEditorTextOutFlags = set of TATEditorTextOutFlag;
-
 {
 EditorTextOut is the single point through which all text rendering on the editor canvas goes:
 normal text, hex codes of unprinted chars, gutter line numbers, gutter decor texts,
@@ -158,20 +151,9 @@ procedure EditorTextOut(C: TCanvas;
   ABackColor: TColor = clNone;
   ARect: Types.PRect = nil;
   ADx: System.PLongint = nil;
-  AFlags: TATEditorTextOutFlags = []);
+  AFlags: TLowerTextoutFlags = []);
 
 type
-  { TATTextOutItem }
-
-  //one collected text fragment, it must be painted at X:Y as is, w/o inter-char offsets.
-  //EditorTextOut gives one item per call, or several items if it was called with Dx offsets.
-  TATTextOutItem = record
-    X, Y: integer;
-    Text: UnicodeString;
-    Flags: TATEditorTextOutFlags;
-  end;
-  PATTextOutItem = ^TATTextOutItem;
-
   { TATTextOutBatch }
 
   //all collected text-outs for a single key (FontName, FontSize, FontColor, FontStyles)
@@ -185,10 +167,10 @@ type
     FontColor: TColor;
     FontStyles: TFontStyles;
     //content; arrays are bigger than counts, they are not shrinked, to avoid mem allocs
-    Items: array of TATTextOutItem;
+    Items: TLowerTextoutItems;
     ItemCount: integer;
     procedure Add(const AText: UnicodeString; AX, AY: integer;
-      AFlags: TATEditorTextOutFlags);
+      AFlags: TLowerTextoutFlags);
     procedure Clear;
   end;
 
@@ -229,7 +211,6 @@ type
     function FindOrAddBatch(const AFontName: string; AFontSize: integer;
       AFontColor: TColor; AFontStyles: TFontStyles): TATTextOutBatch;
     procedure FreeBatches;
-    procedure RenderBatch(C: TCanvas; ABatch: TATTextOutBatch);
     procedure RenderBatches(C: TCanvas);
     procedure CallDrawEvents(C: TCanvas);
   public
@@ -248,7 +229,7 @@ type
     //Adds text-out to the batch; key is taken like in FindBatch.
     procedure Add(C: TCanvas; const AText: UnicodeString; AX, AY: integer;
       AFontSize: integer; AFontColor: TColor;
-      AFlags: TATEditorTextOutFlags);
+      AFlags: TLowerTextoutFlags);
     //Postpones the call of line drawing event (TATSynEdit.OnDrawLine) until Flush.
     //The event handler can paint over the text of its line, so it must be called
     //after the text is painted. AExtent is copied.
@@ -595,7 +576,7 @@ begin
           clNone,
           nil,
           nil,
-          [TATEditorTextOutFlag.Ascii]
+          [TLowerTextoutFlag.Ascii]
           )
       else
       begin
@@ -623,7 +604,7 @@ begin
           clNone,
           nil,
           nil,
-          [TATEditorTextOutFlag.Ascii]
+          [TLowerTextoutFlag.Ascii]
           );
       end;
     end;
@@ -1005,9 +986,9 @@ end;
 { TATTextOutBatch }
 
 procedure TATTextOutBatch.Add(const AText: UnicodeString; AX, AY: integer;
-  AFlags: TATEditorTextOutFlags);
+  AFlags: TLowerTextoutFlags);
 var
-  Item: PATTextOutItem;
+  Item: PLowerTextoutItem;
 begin
   if ItemCount>=Length(Items) then
     SetLength(Items, Max(TATTextOutStorage.cInitialBatchItems, ItemCount*2));
@@ -1141,7 +1122,7 @@ end;
 
 procedure TATTextOutStorage.Add(C: TCanvas; const AText: UnicodeString;
   AX, AY: integer; AFontSize: integer; AFontColor: TColor;
-  AFlags: TATEditorTextOutFlags);
+  AFlags: TLowerTextoutFlags);
 begin
   if AText='' then exit;
   FindBatch(C, AFontSize, AFontColor).Add(AText, AX, AY, AFlags);
@@ -1227,35 +1208,6 @@ begin
   end;
 end;
 
-procedure TATTextOutStorage.RenderBatch(C: TCanvas; ABatch: TATTextOutBatch);
-//Paints all items of the batch, transparently.
-//C.Font is already set from the batch key; C.Brush.Style is bsClear.
-//This is the place to call low-level rendering for the whole batch:
-//each item is only a text at X:Y, items have no inter-char offsets.
-var
-  Item: PATTextOutItem;
-  DC: HDC;
-  iItem: integer;
-begin
-  DC:= C.Handle; //it also applies C.Font and C.Brush to DC
-  LowerTextout_Begin(C);
-
-  for iItem:= 0 to ABatch.ItemCount-1 do
-  begin
-    Item:= @ABatch.Items[iItem];
-    LowerTextout_Out(
-      Item^.X,
-      Item^.Y,
-      Item^.Text
-      {$ifdef LCLWin32}
-      , TATEditorTextOutFlag.Ligatures in Item^.Flags
-      {$endif}
-      );
-  end;
-
-  LowerTextout_End;
-end;
-
 procedure TATTextOutStorage.RenderBatches(C: TCanvas);
 //Paints all batches and clears them. Events are not touched.
 var
@@ -1274,7 +1226,7 @@ begin
       C.Font.Style:= Batch.FontStyles;
       C.Font.Color:= Batch.FontColor;
 
-      RenderBatch(C, Batch);
+      LowerTextout_OutBatch(C, Batch.Items, Batch.ItemCount);
     end;
   finally
     for i:= 0 to FBatchCount-1 do
@@ -1319,7 +1271,7 @@ procedure EditorTextOut(C: TCanvas;
   ABackColor: TColor;
   ARect: Types.PRect;
   ADx: System.PLongint;
-  AFlags: TATEditorTextOutFlags);
+  AFlags: TLowerTextoutFlags);
 var
   Splitter: TATTextOutSplitter;
   Batch: TATTextOutBatch;
@@ -1352,7 +1304,7 @@ begin
 
     Splitter.Init(AText, ADx, AX,
       C.Font.Style*[fsUnderline, fsStrikeOut]<>[],
-      TATEditorTextOutFlag.Proportional in AFlags);
+      TLowerTextoutFlag.Proportional in AFlags);
 
     Batch:= nil;
     while Splitter.Next(NIndex, NLen, NX) do
@@ -1560,7 +1512,7 @@ procedure CanvasTextOut(C: TCanvas;
   var
     BufW: UnicodeString;
     DxPointer: PInteger;
-    Flags: TATEditorTextOutFlags = [];
+    Flags: TLowerTextoutFlags = [];
   begin
     if AProps.HasAsciiNoTabs and not ATEditorOptions.TextoutNeedsOffsets then
     begin
@@ -1575,7 +1527,7 @@ procedure CanvasTextOut(C: TCanvas;
       else
         DxPointer:= nil;
       if AProps.FontProportional then
-        Include(Flags, TATEditorTextOutFlag.Proportional);
+        Include(Flags, TLowerTextoutFlag.Proportional);
     end;
 
     EditorTextOut(C,
@@ -1609,7 +1561,7 @@ var
   var
     BufW: UnicodeString = '';
     DxPointer: PInteger = nil;
-    Flags: TATEditorTextOutFlags = [];
+    Flags: TLowerTextoutFlags = [];
     PartRectPtr: PRect;
     tick: QWord;
   begin
@@ -1621,9 +1573,9 @@ var
     if AProps.HasAsciiNoTabs and not ATEditorOptions.TextoutNeedsOffsets then
     begin
       BufW:= PartStr;
-      Flags:= [TATEditorTextOutFlag.Ascii];
+      Flags:= [TLowerTextoutFlag.Ascii];
       if AProps.ShowFontLigatures then
-        Include(Flags, TATEditorTextOutFlag.Ligatures);
+        Include(Flags, TLowerTextoutFlag.Ligatures);
       DxPointer:= nil;
     end
     else
@@ -1632,7 +1584,7 @@ var
       {$ifdef LCLWin32}
       if AProps.ShowFontLigatures
         and not IsStringWithUnusualWidthChars(BufW) then //disable ligatures if unicode chars
-        Include(Flags, TATEditorTextOutFlag.Ligatures);
+        Include(Flags, TLowerTextoutFlag.Ligatures);
       {$endif}
 
       if AProps.FontProportional or CanvasTextOutNeedsOffsets(C, PartStr) then
@@ -1640,7 +1592,7 @@ var
       else
         DxPointer:= nil;
       if AProps.FontProportional then
-        Include(Flags, TATEditorTextOutFlag.Proportional);
+        Include(Flags, TLowerTextoutFlag.Proportional);
     end;
 
     if ATEditorOptions.DebugTiming then
