@@ -10,30 +10,23 @@ unit LowerCanvasText_Generic;
 interface
 
 uses
-  Graphics;
+  Graphics,
+  LowerCanvasText;
 
-procedure LowerTextout_Begin(C: TCanvas);
-procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
-procedure LowerTextout_End();
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);   
 
 implementation
 
+procedure LowerTextout_OutBatch(C: TCanvas; constref AItems: TLowerTextoutItems; AItemCount: integer);   
 var
-  _Canvas: TCanvas;
-
-procedure LowerTextout_Begin(C: TCanvas);
+  Item: PLowerTextoutItem;
+  i: integer;
 begin
-  _Canvas:= C;
-end;
-
-procedure LowerTextout_Out(AX, AY: integer; const AText: UnicodeString);
-begin
-  _Canvas.TextOut(AX, AY, UTF8Encode(AText));
-end;
-
-procedure LowerTextout_End();
-begin
-  _Canvas:= nil;
+  for i:= 0 to AItemCount-1 do
+  begin
+    Item:= @AItems[i];
+    C.TextOut(Item^.X, Item^.Y, UTF8Encode(Item^.Text));
+  end;
 end;
 
 end.

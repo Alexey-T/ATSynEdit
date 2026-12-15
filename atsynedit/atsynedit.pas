@@ -41,7 +41,6 @@ uses
   EncConv,
   BGRABitmap,
   BGRABitmapTypes,
-  LowerCanvasText,
   ATStringProc,
   ATStringProc_Separator,
   ATStringProc_Arrays,
@@ -2419,6 +2418,7 @@ uses
   StrUtils,
   LowerCanvas_FillRect,
   LowerCanvas_InvertRect,
+  LowerCanvasText,
   {$ifdef LCLGTK2}
   //Gtk2Globals,
   {$endif}
