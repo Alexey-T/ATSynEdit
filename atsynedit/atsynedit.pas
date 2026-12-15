@@ -2400,9 +2400,6 @@ const
   cEncNameUtf32BE_WithBom = 'UTF-32 BE with BOM';
   cEncNameUtf32BE_NoBom = 'UTF-32 BE';
 
-function EditorLinkIsEmail(S: string): boolean;
-procedure EditorOpenLink(const S: string);
-
 procedure InitEditorMouseActions(out M: TATEditorMouseActions; ANoCtrlClickForCaret: boolean);
 
 function HandleMouseDownToHandleExtraMouseButtons(Ctl: TCustomControl; Button: TMouseButton; Shift: TShiftState): boolean;

@@ -199,55 +199,6 @@ begin
   {$endif}
 end;
 
-function EditorLinkIsEmail(S: string): boolean;
-const
-  MailPrefix = 'mailto:';
-var
-  N, K: integer;
-begin
-  Result:= false;
-  if SBeginsWith(S, MailPrefix) then
-    Delete(S, 1, Length(MailPrefix));
-
-  if S='' then exit;
-  if not IsCharWordA(S[1]) then exit;
-  if not IsCharWordA(S[Length(S)]) then exit;
-  N:= Pos('://', S);
-  if N>0 then exit;
-
-  N:= Pos('@', S);
-  if (N<=1) or (N>=Length(S)-1) then exit;
-  if not IsCharWordA(S[N-1]) then exit;
-  if not IsCharWordA(S[N+1]) then exit;
-
-  K:= Pos('.', S, N);
-  if (K<=N+1) or (K>=Length(S)-1) then exit;
-  if not IsCharWordA(S[K-1]) then exit;
-  if not IsCharWordA(S[K+1]) then exit;
-  Result:= true;
-end;
-
-procedure EditorOpenLink(const S: string);
-const
-  MailPrefix = 'mailto:';
-begin
-  if EditorLinkIsEmail(S) then
-  begin
-    if SBeginsWith(S, MailPrefix) then
-      OpenURL(S)
-    else
-      OpenURL(MailPrefix+S);
-  end
-  else
-  if SBeginsWith(S, 'www.') then
-    OpenURL('http://'+S)
-  else
-  if SBeginsWith(S, 'ftp.') then
-    OpenURL('ftp://'+S)
-  else
-    OpenURL(S);
-end;
-
 procedure SRemoveAsciiControlChars(var S: UnicodeString; AReplaceChar: Widechar);
 var
   i: integer;
