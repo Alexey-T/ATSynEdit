@@ -843,6 +843,9 @@ begin
   BeginEditing;
   try
     Res:= DoCommandCore(ACmd, AText);
+    FLastCommandChangedLineCount:= St.Count<>NPrevLineCount;
+    FLastCommandChangedText2:= FLastCommandChangedText;
+    FLastCommandChangedText:= TATCommandResult.Text in Res;
   finally
     EndEditing(TATCommandResult.Text in Res);
     if bTooManyCarets then
@@ -853,9 +856,6 @@ begin
     if not FLastCommandMakesColumnSel then
       ClearSelRectPoints;
 
-  FLastCommandChangedLineCount:= St.Count<>NPrevLineCount;
-  FLastCommandChangedText2:= FLastCommandChangedText;
-  FLastCommandChangedText:= TATCommandResult.Text in Res;
   if FLastCommandChangedText then
   begin
     if ACmd<>cCommand_RepeatTextCommand then
