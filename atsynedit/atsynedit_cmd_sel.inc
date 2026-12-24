@@ -254,8 +254,9 @@ function TATSynEdit.DoCommand_MoveSelectionUpDown(ADown: boolean): TATCommandRes
 var
   St: TATStrings;
   Caret: TATCaretItem;
+  BookmarkPtr: PATBookmarkItem;
   Pnt: TPoint;
-  NFrom, NTo, NLastLine, iCaret, iLine: integer;
+  NFrom, NTo, NLastLine, iCaret, iLine, NBookmark: integer;
   bLastNoEol: boolean;
 begin
   Result:= [];
@@ -305,6 +306,13 @@ begin
         }
         St.LineMove(NTo+1, NFrom);
 
+        NBookmark:= St.Bookmarks.Find(NTo+1);
+        if NBookmark>=0 then
+        begin
+          BookmarkPtr:= St.Bookmarks.ItemPtr[NBookmark];
+          BookmarkPtr^.Data.LineNum:= Max(0, BookmarkPtr^.Data.LineNum - (NTo-NFrom+1));
+        end;
+
         if bLastNoEol then
           St.ActionDeleteFakeLineAndFinalEol;
 
@@ -335,6 +343,13 @@ begin
         St.LineInsert(NTo, S);
         }
         St.LineMove(NFrom-1, NTo);
+
+        NBookmark:= St.Bookmarks.Find(NFrom-1);
+        if NBookmark>=0 then
+        begin
+          BookmarkPtr:= St.Bookmarks.ItemPtr[NBookmark];
+          BookmarkPtr^.Data.LineNum:= Min(St.Count-1, BookmarkPtr^.Data.LineNum + (NTo-NFrom+1));
+        end;
 
         if bLastNoEol then
           St.ActionDeleteFakeLineAndFinalEol;
