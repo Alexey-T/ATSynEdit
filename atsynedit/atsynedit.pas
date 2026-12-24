@@ -2959,7 +2959,7 @@ begin
       begin
         FWrapInfo.StringsPrevCount:= NLinesCount;
         CurStrings.IndexesOfEditedLines.Clear;
-        CurStrings.EnableCachedWrapinfoUpdate:= true;
+        CurStrings.EnabledCachedWrapinfoUpdate:= true;
         CurStrings.WrapStructClear;
         Exit
       end
@@ -2984,7 +2984,7 @@ begin
     (FWrapInfo.Count>0) and
     (FWrapInfo.StringsPrevCount>=0) and
     (NLinesCount>ATEditorOptions.MaxLinesForOldWrapUpdate) and
-    CurStrings.EnableCachedWrapinfoUpdate and
+    CurStrings.EnabledCachedWrapinfoUpdate and
     (CurStrings.IndexesOfEditedLines.Count>0);
   //bUseCachedUpdate:= false; ////debug
 
@@ -3070,7 +3070,7 @@ begin
 
   FWrapInfo.StringsPrevCount:= CurStrings.Count;
   CurStrings.IndexesOfEditedLines.Clear;
-  CurStrings.EnableCachedWrapinfoUpdate:= true;
+  CurStrings.EnabledCachedWrapinfoUpdate:= true;
   CurStrings.WrapStructClear; //2026.09: WrapInfo is recalculated/repaired, forget recorded ops
 
   {$ifdef debug_findwrapindex}

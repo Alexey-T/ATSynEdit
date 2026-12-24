@@ -496,7 +496,6 @@ type
     property LoadingForcedANSI: boolean read FLoadingForcedANSI;
     property LoadingFromStream: boolean read FLoadingFromStream write FLoadingFromStream;
     property IndexesOfEditedLines: TATIntegerList read FIndexesOfEditedLines; //list has line indexes of edited lines; UpdateWrapInfo maybe performs cached update
-    property EnableCachedWrapinfoUpdate: boolean read FEnableCachedWrapinfoUpdate write FEnableCachedWrapinfoUpdate; //if False, UpdateWrapInfo cached update will be disabled for the next call
 
     //2026.09: structural line changes since the last UpdateWrapInfo();
     //used by TATSynEdit.UpdateWrapInfo() for the incremental WrapInfo update
@@ -515,9 +514,12 @@ type
     property ProgressValue: SizeInt read FProgressValue write FProgressValue;
     property ProgressKind: TATStringsProgressKind read FProgressKind write FProgressKind;
     property ChangeBlockActive: boolean read FChangeBlockActive write FChangeBlockActive;
+
     property EnabledBookmarksUpdate: boolean read FEnabledBookmarksUpdate write FEnabledBookmarksUpdate;
     property EnabledChangeEvents: boolean read FEnabledChangeEvents write FEnabledChangeEvents;
     property EnabledCaretsInUndo: boolean read FEnabledCaretsInUndo write FEnabledCaretsInUndo;
+    property EnabledCachedWrapinfoUpdate: boolean read FEnableCachedWrapinfoUpdate write FEnableCachedWrapinfoUpdate; //if False, UpdateWrapInfo cached update will be disabled for the next call
+
     property Gaps: TATGaps read FGaps;
     property Bookmarks: TATBookmarks read FBookmarks;
     property Bookmarks2: TATBookmarks read FBookmarks2;
@@ -1790,7 +1792,7 @@ begin
       TempEnd:= FEndings;
 
     //avoid here LineInsert* (it was here before 2025.12),
-    //because it turns off EnableCachedWrapinfoUpdate
+    //because it turns off EnabledCachedWrapinfoUpdate
 
     NLastIndex:= Count-1;
     Lines[NLastIndex]:= AString;
@@ -2236,7 +2238,7 @@ begin
 
   FList.Clear;
   IndexesOfEditedLines.Clear;
-  EnableCachedWrapinfoUpdate:= false;
+  EnabledCachedWrapinfoUpdate:= false;
   WrapStructClear; //document is replaced: all recorded structural ops are not valid
 end;
 
@@ -4082,7 +4084,7 @@ begin
   if Assigned(IndexesOfEditedLines) then
   begin
     IndexesOfEditedLines.Clear;
-    EnableCachedWrapinfoUpdate:= true;
+    EnabledCachedWrapinfoUpdate:= true;
   end;
 end;
 
@@ -4411,13 +4413,13 @@ begin
 
   if not cEditAction_CachedWrapinfoUpdate[AAction] then
   begin
-    EnableCachedWrapinfoUpdate:= false;
+    EnabledCachedWrapinfoUpdate:= false;
     Exit
   end;
 
   if IndexesOfEditedLines.Count>ATEditorOptions.MaxUpdatesCountEasy then
   begin
-    EnableCachedWrapinfoUpdate:= false;
+    EnabledCachedWrapinfoUpdate:= false;
     Exit
   end;
 
@@ -4995,7 +4997,7 @@ begin
   else
     FList.SortRange(AFrom, ATo, Func);
 
-  EnableCachedWrapinfoUpdate:= false;
+  EnabledCachedWrapinfoUpdate:= false;
   ChangeLineStates(AFrom, ATo);
   UpdateModified;
 
