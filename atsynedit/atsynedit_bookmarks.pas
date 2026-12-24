@@ -391,17 +391,14 @@ begin
         begin
           Item:= FList.ItemPtr(i);
 
-          if (Item^.Data.LineNum>=ALineCount) then
-          begin
-            Delete(i);
-            FModified:= true;
-          end
-          else
           //spec case for bookmark on last line, keep it if deleting last line
           if (Item^.Data.LineNum>ALine) or (Item^.Data.LineNum>=ALineCount-1) then
           begin
-            NewLine:= Min(ALineCount-1, Max(Item^.Data.LineNum-AItemCount, ALine));
-            Item^.Data.LineNum:= NewLine;
+            NewLine:= Max(Item^.Data.LineNum-AItemCount, ALine);
+            if NewLine<ALineCount then
+              Item^.Data.LineNum:= NewLine
+            else
+              Delete(i);
             FModified:= true;
           end;
         end;

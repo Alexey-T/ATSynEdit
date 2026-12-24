@@ -4804,14 +4804,15 @@ begin
     TATLineChangeKind.Deleted:
       WrapStructRecord(TATWrapStructOpKind.Deleted, ALineIndex, AItemCount);
     TATLineChangeKind.Edited:
-      if not FWrapStructComplex then
-        if IsIndexValid(ALineIndex) then
+      begin
+        if (not FWrapStructComplex) and IsIndexValid(ALineIndex) then
         begin
           if IndexesOfEditedLines.IndexOf(ALineIndex)<0 then
             IndexesOfEditedLines.Add(ALineIndex);
           if IndexesOfEditedLines.Count>ATEditorOptions.MaxUpdatesCountEasy then
             WrapStructInvalidate;
         end;
+      end;
   end;
 
   if AChange=TATLineChangeKind.Deleted then
