@@ -302,9 +302,6 @@ begin
         for i:= Count-1 downto 0 do
         begin
           Item:= Items[i];
-          if Item.LineIndex>=ALineCount then
-            Delete(i)
-          else
           if (Item.LineIndex>=ALine) and (Item.LineIndex<ALine+AItemCount) then
           begin
             if Item.DeleteOnDelLine then
@@ -312,7 +309,11 @@ begin
           end
           else
           if Item.LineIndex>ALine then
-            Item.LineIndex:= Min(ALineCount-1, Item.LineIndex-AItemCount);
+          begin
+            Item.LineIndex:= Item.LineIndex-AItemCount;
+            if Item.LineIndex>=ALineCount then
+              Delete(i);
+          end;
         end;
       end;
   end;
