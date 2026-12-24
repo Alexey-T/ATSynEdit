@@ -4790,8 +4790,6 @@ procedure TATStrings.DoEventChange(AChange: TATLineChangeKind; ALineIndex, AItem
 var
   NNewLineCount: SizeInt;
 begin
-  if not FEnabledChangeEvents then exit;
-
   //2026.09: record structural line changes for the incremental WrapInfo update.
   //Must be done while affected lines are still present for Kind=Deleted
   //(all "Deleted" events are fired before the physical deletion).
@@ -4832,10 +4830,13 @@ begin
   if Assigned(FGutterDecor2) then
     FGutterDecor2.Update(AChange, ALineIndex, AItemCount, NNewLineCount);
 
-  if Assigned(FOnChangeEx) then
-    FOnChangeEx(Self, AChange, ALineIndex, AItemCount, NNewLineCount);
-  if Assigned(FOnChangeEx2) then
-    FOnChangeEx2(Self, AChange, ALineIndex, AItemCount, NNewLineCount);
+  if FEnabledChangeEvents then
+  begin
+    if Assigned(FOnChangeEx) then
+      FOnChangeEx(Self, AChange, ALineIndex, AItemCount, NNewLineCount);
+    if Assigned(FOnChangeEx2) then
+      FOnChangeEx2(Self, AChange, ALineIndex, AItemCount, NNewLineCount);
+  end;
 end;
 
 procedure TATStrings.ClearSeparators;
