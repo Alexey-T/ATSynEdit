@@ -375,7 +375,7 @@ procedure TATGutterDecor.Update(AChange: TATLineChangeKind; ALine, AItemCount,
   ALineCount: integer);
 var
   Item: PATGutterDecorItem;
-  NIndexPlaced, i: integer;
+  NIndexPlaced, NNewIndex, i: integer;
 begin
   case AChange of
     TATLineChangeKind.Edited:
@@ -415,13 +415,14 @@ begin
         for i:= Count-1 downto 0 do
         begin
           Item:= FList.ItemPtr(i);
-
-          if (Item^.Data.LineNum>=ALineCount) then
-            Delete(i)
-          else
-          //spec case for item on last line, keep it if deleting last line
-          if (Item^.Data.LineNum>ALine) or (Item^.Data.LineNum>=ALineCount-1) then
-            Item^.Data.LineNum:= Min(ALineCount-1, Item^.Data.LineNum-AItemCount);
+          if Item^.Data.LineNum>ALine then
+          begin
+            NNewIndex:= Max(ALine, Item^.Data.LineNum-AItemCount);
+            if NNewIndex<ALineCount then
+              Item^.Data.LineNum:= NNewIndex
+            else
+              Delete(i);
+          end;
         end;
       end;
   end;

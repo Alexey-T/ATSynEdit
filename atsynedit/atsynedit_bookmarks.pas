@@ -390,9 +390,7 @@ begin
         for i:= Count-1 downto 0 do
         begin
           Item:= FList.ItemPtr(i);
-
-          //spec case for bookmark on last line, keep it if deleting last line
-          if (Item^.Data.LineNum>ALine) or (Item^.Data.LineNum>=ALineCount-1) then
+          if Item^.Data.LineNum>ALine then
           begin
             NewLine:= Max(Item^.Data.LineNum-AItemCount, ALine);
             if NewLine<ALineCount then
