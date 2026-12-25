@@ -493,7 +493,16 @@ begin
       begin
         AttrPrev:= FAttribs.ItemPtr(nFrom-1);
         if not IsMarkerPositionsEqual(AttrPrev, Attr) then Break;
-        if AttrPrev^.SelX>=Attr^.SelX then Break;
+        if AttrPrev^.SelX>=Attr^.SelX then
+        begin
+          //attrib with the link length (e.g. frame of "highlight all matches"): apply it only
+          //if link keeps its color and gets the attrib's bottom border instead of underline
+          if (AttrPrev^.SelX=Attr^.SelX) and
+            (AttrPrev^.LinePart.ColorFont=clNone) and
+            (AttrPrev^.LinePart.BorderDown<>TATLineStyle.None) then
+            Dec(nFrom);
+          Break;
+        end;
         Dec(nFrom);
       end;
       for j:= nFrom to iAttr-1 do
