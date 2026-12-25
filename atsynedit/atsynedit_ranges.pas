@@ -148,10 +148,10 @@ uses
   ATSynEdit_Carets;
 
 //we allow one block to hangout 1 line by Y2 from outer block:
-//it's needed for Pascal econtrol lexer
+//it's needed for EControl lexer
 //(don't know why it gives such blocks)
 const
-  cAllowHangoutLines = 1; //0 or 1, do not bigger
+  cAllowHangoutLines = 1; //0 or 1, don't make it bigger
 
 { TATFoldIndexItem }
 
