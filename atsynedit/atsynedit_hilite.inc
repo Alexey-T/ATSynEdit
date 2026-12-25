@@ -417,10 +417,44 @@ procedure TATSynEdit.DoPartCalc_ApplyAttribsOver(var AParts: TATLineParts;
       (Attr^.PosX-ACharIndex+Attr^.SelX>0);
   end;
   //
+  procedure ApplyAttr(Attr: TATMarkerItem);
+  var
+    Part: TATLinePart;
+    nOffset: integer;
+  begin
+    if Attr.MicromapMode=TATMarkerMicromapMode.MicromapOnly then exit;
+
+    //must check offset, for part of wrapped line
+    nOffset:= Attr.PosX-ACharIndex;
+    if (nOffset>=AOffsetMax) then exit;
+    if (nOffset+Attr.SelX<=0) then exit;
+
+    //fix part visible partly, because of horz scroll
+    if (nOffset<0) then
+    begin
+      Inc(Attr.SelX, nOffset);
+      nOffset:= 0;
+    end;
+
+    //empty parts? init part for whole line, for DoPartInsert to work
+    if AParts[0].Len=0 then
+    begin
+      AParts[0].Offset:= 0;
+      AParts[0].Len:= AOffsetMax;
+      AParts[0].ColorBG:= AColorBG;
+      AParts[0].ColorFont:= FColorFont;
+    end;
+
+    Part:= Attr.LinePart;
+    Part.Len:= Attr.SelX;
+    Part.Offset:= nOffset;
+    //note: don't change Part.ColorBG here
+    DoPartInsert(AParts, Part, false, AMainText);
+  end;
+  //
 var
-  Attr: TATMarkerItem;
-  Part: TATLinePart;
-  nAttrIndex, nOffset, iAttr, j: integer;
+  Attr, AttrPrev: PATMarkerItem;
+  nAttrIndex, nFrom, iAttr, j: integer;
   bExact: boolean;
 begin
   if FAttribs=nil then exit;
@@ -445,37 +479,26 @@ begin
 
   for iAttr:= nAttrIndex to FAttribs.Count-1 do
   begin
-    Attr:= FAttribs[iAttr];
-    if Attr.MicromapMode=TATMarkerMicromapMode.MicromapOnly then Continue;
-    if Attr.PosY<ALineIndex then Continue;
-    if Attr.PosY>ALineIndex then Break;
+    Attr:= FAttribs.ItemPtr(iAttr);
+    if Attr^.PosY<ALineIndex then Continue;
+    if Attr^.PosY>ALineIndex then Break;
+    ApplyAttr(Attr^);
 
-    //must check offset, for part of wrapped line
-    nOffset:= Attr.PosX-ACharIndex;
-    if (nOffset>=AOffsetMax) then Continue;
-    if (nOffset+Attr.SelX<=0) then Continue;
-
-    //fix part visible partly, because of horz scroll
-    if (nOffset<0) then
+    //link is added after all other attribs with the same position, so it hides shorter attribs
+    //at the link begin; apply them again, to show them like in the link middle; CudaText issue #2342
+    if Attr^.Tag=ATEditorOptions.UrlMarkerTag then
     begin
-      Inc(Attr.SelX, nOffset);
-      nOffset:= 0;
+      nFrom:= iAttr;
+      while nFrom>0 do
+      begin
+        AttrPrev:= FAttribs.ItemPtr(nFrom-1);
+        if not IsMarkerPositionsEqual(AttrPrev, Attr) then Break;
+        if AttrPrev^.SelX>=Attr^.SelX then Break;
+        Dec(nFrom);
+      end;
+      for j:= nFrom to iAttr-1 do
+        ApplyAttr(FAttribs[j]);
     end;
-
-    //empty parts? init part for whole line, for DoPartInsert to work
-    if AParts[0].Len=0 then
-    begin
-      AParts[0].Offset:= 0;
-      AParts[0].Len:= AOffsetMax;
-      AParts[0].ColorBG:= AColorBG;
-      AParts[0].ColorFont:= FColorFont;
-    end;
-
-    Part:= Attr.LinePart;
-    Part.Len:= Attr.SelX;
-    Part.Offset:= nOffset;
-    //note: don't change Part.ColorBG here
-    DoPartInsert(AParts, Part, false, AMainText);
   end;
 end;
 
