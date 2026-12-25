@@ -117,7 +117,7 @@ type
     procedure ClearLineIndexer(ALineCount: integer; ASetLenOnly: boolean=false);
     procedure AssignList(AList: TATFoldRangeList);
     procedure Delete(AIndex: integer);
-    procedure DeleteAllByTag(AReasons: TATFoldRangeReasons);
+    procedure DeleteAllByReasons(AReasons: TATFoldRangeReasons);
     function ItemPtr(AIndex: integer): PATFoldRange;
     function IsRangeInsideOther(R1, R2: PATFoldRange): boolean;
     function IsRangesSame(R1, R2: PATFoldRange): boolean;
@@ -451,7 +451,7 @@ begin
   UpdateLineIndexer;
 end;
 
-procedure TATFoldRanges.DeleteAllByTag(AReasons: TATFoldRangeReasons);
+procedure TATFoldRanges.DeleteAllByReasons(AReasons: TATFoldRangeReasons);
 var
   i: integer;
   bChanged: boolean;
