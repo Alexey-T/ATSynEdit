@@ -88,7 +88,6 @@ type
     FListPersist: TATFoldRangeList; //for BackupPersistentRanges/RestorePersistentRanges
     FListFoldedSaves: TATFoldedSaves;
     FLineIndexer: TATFoldIndexer;
-    FHasTagPersist: boolean;
     FHasStaples: boolean;
     procedure AddToLineIndexer(ALine1, ALine2, AIndex: integer);
     procedure AdjustLineIndexerForInsertion(ARangeIndex: integer);
@@ -112,7 +111,6 @@ type
     procedure AssignList(AList: TATFoldRangeList);
     procedure Delete(AIndex: integer);
     procedure DeleteAllByTag(ATag: byte);
-    //procedure DeleteAllExceptTag(ATag: byte);
     function ItemPtr(AIndex: integer): PATFoldRange;
     function IsRangeInsideOther(R1, R2: PATFoldRange): boolean;
     function IsRangesSame(R1, R2: PATFoldRange): boolean;
@@ -130,7 +128,6 @@ type
     function MessageLineIndexer(AMaxCount: integer): string;
     procedure UpdateLineIndexer;
     procedure Update(AChange: TATLineChangeKind; ALineIndex, AItemCount, ALineCount: integer);
-    property HasTagPersist: boolean read FHasTagPersist;
     property HasStaples: boolean read FHasStaples;
     procedure BackupPersistentRanges;
     procedure RestorePersistentRanges;
@@ -333,7 +330,6 @@ begin
   FList.Capacity:= 2*1024;
   FListPersist:= TATFoldRangeList.Create;
   FLineIndexer:= nil;
-  FHasTagPersist:= false;
   FHasStaples:= false;
 end;
 
@@ -354,7 +350,6 @@ begin
   FLineIndexer:= nil;
   FList.Clear;
   //don't clear FListFoldedSaves
-  FHasTagPersist:= false;
   FHasStaples:= false;
 end;
 
@@ -369,8 +364,6 @@ begin
   Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, ATag);
   NIndex:= FList.Add(Result);
 
-  if ATag=cTagPersistentFoldRange then
-    FHasTagPersist:= true;
   if AWithStaple then
     FHasStaples:= true;
 
@@ -408,8 +401,6 @@ begin
   else
     AItemIndex:= FList.Add(Result);
 
-  if ATag=cTagPersistentFoldRange then
-    FHasTagPersist:= true;
   if AWithStaple then
     FHasStaples:= true;
 
@@ -444,8 +435,6 @@ begin
   Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, ATag);
   FList.Insert(AIndex, Result);
 
-  if ATag=cTagPersistentFoldRange then
-    FHasTagPersist:= true;
   if AWithStaple then
     FHasStaples:= true;
 
@@ -473,9 +462,6 @@ begin
 
   if bChanged then
   begin
-    if ATag=cTagPersistentFoldRange then
-      FHasTagPersist:= false;
-
     UpdateLineIndexer;
   end;
 end;
@@ -540,7 +526,6 @@ begin
       );
     ItemPtr(NItemIndex)^.Folded:= ItemFrom^.Folded;
 
-    FHasTagPersist:= true;
     if ItemFrom^.Staple then
       FHasStaples:= true;
   end;
