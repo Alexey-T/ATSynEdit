@@ -38,6 +38,7 @@ type
     FromUser,
     FromTreeHelper
     );
+  TATFoldRangeReasons = set of TATFoldRangeReason;
 
 type
   { TATFoldRange }
@@ -116,7 +117,7 @@ type
     procedure ClearLineIndexer(ALineCount: integer; ASetLenOnly: boolean=false);
     procedure AssignList(AList: TATFoldRangeList);
     procedure Delete(AIndex: integer);
-    procedure DeleteAllByTag(ATag: TATFoldRangeReason);
+    procedure DeleteAllByTag(AReasons: TATFoldRangeReasons);
     function ItemPtr(AIndex: integer): PATFoldRange;
     function IsRangeInsideOther(R1, R2: PATFoldRange): boolean;
     function IsRangesSame(R1, R2: PATFoldRange): boolean;
@@ -450,14 +451,14 @@ begin
   UpdateLineIndexer;
 end;
 
-procedure TATFoldRanges.DeleteAllByTag(ATag: TATFoldRangeReason);
+procedure TATFoldRanges.DeleteAllByTag(AReasons: TATFoldRangeReasons);
 var
   i: integer;
   bChanged: boolean;
 begin
   bChanged:= false;
   for i:= FList.Count-1 downto 0 do
-    if ItemPtr(i)^.Tag=ATag then
+    if ItemPtr(i)^.Tag in AReasons then
     begin
       FList.Delete(i);
       bChanged:= true;
