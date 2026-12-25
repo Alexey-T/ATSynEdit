@@ -478,31 +478,6 @@ begin
   end;
 end;
 
-{
-procedure TATFoldRanges.DeleteAllExceptTag(ATag: byte);
-var
-  TempList: TATFoldRangeList;
-  i: integer;
-begin
-  TempList:= TATFoldRangeList.Create;
-  try
-    for i:= 0 to FList.Count-1 do
-      if ItemPtr(i)^.Tag=ATag then
-        TempList.Add(ItemPtr(i)^);
-    FList.Clear;
-    for i:= 0 to TempList.Count-1 do
-      FList.Add(TempList.ItemPtr(i)^);
-  finally
-    FreeAndNil(TempList);
-  end;
-
-  if ATag<>cTagPersistentFoldRange then
-    FHasTagPersist:= false;
-
-  UpdateLineIndexer;
-end;
-}
-
 procedure TATFoldRanges.BackupPersistentRanges;
 var
   Item: PATFoldRange;
