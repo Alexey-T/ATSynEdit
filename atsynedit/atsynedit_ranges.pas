@@ -51,9 +51,9 @@ type
     Y2: integer; //ending line, which is fully folded (can't partially fold)
     Folded: boolean;
     Staple: boolean;
-    Tag: TATFoldRangeReason;
+    Reason: TATFoldRangeReason;
     Hint: TATFoldHintLong;
-    procedure Init(AX, AY, AX2, AY2: integer; AStaple: boolean; const AHint: string; ATag: TATFoldRangeReason);
+    procedure Init(AX, AY, AX2, AY2: integer; AStaple: boolean; const AHint: string; AReason: TATFoldRangeReason);
     function IsSimple: boolean;
     function IsLineInside(ALine: integer): boolean;
     function IsHintSame(const AOtherHint: TATFoldHintTrimmed): boolean;
@@ -107,12 +107,12 @@ type
     function IsRangesTouch(N1, N2: integer): boolean;
     function IsFoldedRangeExists: boolean;
     function Add(AX, AY, AX2, AY2: integer; AWithStaple: boolean; const AHint: string;
-      ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+      AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
     function AddSorted(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
-      const AHint: string; ATag: TATFoldRangeReason;
+      const AHint: string; AReason: TATFoldRangeReason;
       out AItemIndex: integer): TATFoldRange;
     function Insert(AIndex: integer; AX, AY, AX2, AY2: integer; AWithStaple: boolean;
-      const AHint: string; ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+      const AHint: string; AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
     procedure Clear;
     procedure ClearLineIndexer(ALineCount: integer; ASetLenOnly: boolean=false);
     procedure AssignList(AList: TATFoldRangeList);
@@ -229,7 +229,7 @@ end;
 { TATFoldRange }
 
 procedure TATFoldRange.Init(AX, AY, AX2, AY2: integer; AStaple: boolean;
-  const AHint: string; ATag: TATFoldRangeReason);
+  const AHint: string; AReason: TATFoldRangeReason);
 begin
   if (AX<=0) then
     raise Exception.Create('Incorrect range with x<=0: '+MessageText);
@@ -247,7 +247,7 @@ begin
   Staple:= AStaple;
   Hint:= AHint;
   Folded:= false;
-  Tag:= ATag;
+  Reason:= AReason;
 end;
 
 function TATFoldRange.IsSimple: boolean; inline;
@@ -290,7 +290,7 @@ begin
   Y2:= R.Y2;
   Folded:= R.Folded;
   Staple:= R.Staple;
-  Tag:= R.Tag;
+  Reason:= R.Reason;
   Hint:= R.Hint;
 end;
 
@@ -359,13 +359,13 @@ end;
 
 function TATFoldRanges.Add(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
   const AHint: string;
-  ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+  AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
 var
   NIndex: integer;
 begin
   if Count>=MaxCount then exit;
 
-  Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, ATag);
+  Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, AReason);
   NIndex:= FList.Add(Result);
 
   if AWithStaple then
@@ -376,7 +376,7 @@ end;
 
 function TATFoldRanges.AddSorted(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
   const AHint: string;
-  ATag: TATFoldRangeReason;
+  AReason: TATFoldRangeReason;
   out AItemIndex: integer): TATFoldRange;
 var
   Item: PATFoldRange;
@@ -385,7 +385,7 @@ begin
   if Count>=MaxCount then exit;
 
   AItemIndex:= -1;
-  Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, ATag);
+  Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, AReason);
 
   for i:= 0 to Count-1 do
   begin
@@ -432,11 +432,11 @@ end;
 function TATFoldRanges.Insert(AIndex: integer; AX, AY, AX2, AY2: integer;
   AWithStaple: boolean;
   const AHint: string;
-  ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+  AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
 begin
   if Count>=MaxCount then exit;
 
-  Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, ATag);
+  Result.Init(AX, AY, AX2, AY2, AWithStaple, AHint, AReason);
   FList.Insert(AIndex, Result);
 
   if AWithStaple then
@@ -459,11 +459,11 @@ begin
   bChanged:= false;
   i:= FList.Count-1;
   while i>=0 do
-    if ItemPtr(i)^.Tag in AReasons then
+    if ItemPtr(i)^.Reason in AReasons then
     begin
       //find the beginning of the group of adjacent items to delete
       NFrom:= i;
-      while (NFrom>0) and (ItemPtr(NFrom-1)^.Tag in AReasons) do
+      while (NFrom>0) and (ItemPtr(NFrom-1)^.Reason in AReasons) do
         Dec(NFrom);
       FList.DeleteRange(NFrom, i);
       bChanged:= true;
@@ -488,7 +488,7 @@ begin
   for i:= 0 to Count-1 do
   begin
     Item:= ItemPtr(i);
-    if Item^.Tag=TATFoldRangeReason.FromUser then
+    if Item^.Reason=TATFoldRangeReason.FromUser then
       FListPersist.Add(Item^);
   end;
 end;
@@ -508,7 +508,7 @@ begin
       ItemFrom^.Y2,
       ItemFrom^.Staple,
       ItemFrom^.Hint,
-      ItemFrom^.Tag,
+      ItemFrom^.Reason,
       NItemIndex
       );
     ItemPtr(NItemIndex)^.Folded:= ItemFrom^.Folded;
@@ -984,34 +984,6 @@ begin
     Result+= S;
   end;
 end;
-
-(*
-procedure TATFoldRanges.Merge(AX, AY, AX2, AY2: integer; const AHint: string; ATag: byte);
-//try to find old fold-range for the AY line;
-//if found, update the range (don't change it's Folded state) without inserting new one
-var
-  Item: PATFoldRange;
-  NIndex: integer;
-begin
-  if Count>=MaxCount then exit;
-
-  NIndex:= FindRangeWithPlusAtLine(AY, true);
-  if NIndex>=0 then
-  begin
-    Item:= ItemPtr(NIndex);
-    if (Item^.Y=AY) and Item^.IsHintSame(AHint) then
-    begin
-      Item^.X2:= AX2;
-      Item^.Y2:= AY2;
-      Item^.Tag:= ATag;
-    end
-    else
-      Insert(NIndex, AX, AY, AX2, AY2, false, AHint, ATag);
-  end
-  else
-    Add(AX, AY, AX2, AY2, false, AHint, ATag);
-end;
-*)
 
 procedure TATFoldRanges.BackupFoldedStates;
 var
