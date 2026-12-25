@@ -417,10 +417,10 @@ procedure TATSynEdit.DoPartCalc_ApplyAttribsOver(var AParts: TATLineParts;
       (Attr^.PosX-ACharIndex+Attr^.SelX>0);
   end;
   //
-  procedure ApplyAttr(Attr: TATMarkerItem);
+  procedure ApplyAttr(constref Attr: TATMarkerItem);
   var
     Part: TATLinePart;
-    nOffset: integer;
+    nOffset, nLen: integer;
   begin
     if Attr.MicromapMode=TATMarkerMicromapMode.MicromapOnly then exit;
 
@@ -430,9 +430,10 @@ procedure TATSynEdit.DoPartCalc_ApplyAttribsOver(var AParts: TATLineParts;
     if (nOffset+Attr.SelX<=0) then exit;
 
     //fix part visible partly, because of horz scroll
+    nLen:= Attr.SelX;
     if (nOffset<0) then
     begin
-      Inc(Attr.SelX, nOffset);
+      Inc(nLen, nOffset);
       nOffset:= 0;
     end;
 
@@ -446,7 +447,7 @@ procedure TATSynEdit.DoPartCalc_ApplyAttribsOver(var AParts: TATLineParts;
     end;
 
     Part:= Attr.LinePart;
-    Part.Len:= Attr.SelX;
+    Part.Len:= nLen;
     Part.Offset:= nOffset;
     //note: don't change Part.ColorBG here
     DoPartInsert(AParts, Part, false, AMainText);
@@ -506,7 +507,7 @@ begin
         Dec(nFrom);
       end;
       for j:= nFrom to iAttr-1 do
-        ApplyAttr(FAttribs[j]);
+        ApplyAttr(FAttribs.ItemPtr(j)^);
     end;
   end;
 end;
