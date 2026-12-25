@@ -99,6 +99,7 @@ type
     function CountOfLineIndexer: integer;
     function IsIndexValid(N: integer): boolean; inline;
     function IsRangesTouch(N1, N2: integer): boolean;
+    function IsFoldedRangeExists: boolean;
     function Add(AX, AY, AX2, AY2: integer; AWithStaple: boolean; const AHint: string;
       ATag: byte=0): TATFoldRange;
     function AddSorted(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
@@ -598,6 +599,22 @@ end;
 function TATFoldRanges.IsRangesTouch(N1, N2: integer): boolean;
 begin
   Result:= ItemPtr(N1)^.Y2 = ItemPtr(N2)^.Y;
+end;
+
+function TATFoldRanges.IsFoldedRangeExists: boolean;
+var
+  R: PATFoldRange;
+  i: integer;
+begin
+  R:= ItemPtr(0);
+  i:= Count;
+  while i>0 do
+  begin
+    if R^.Folded then Exit(true);
+    Inc(R);
+    Dec(i);
+  end;
+  Result:= false;
 end;
 
 type
