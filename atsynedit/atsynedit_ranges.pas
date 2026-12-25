@@ -453,16 +453,24 @@ end;
 
 procedure TATFoldRanges.DeleteAllByReasons(AReasons: TATFoldRangeReasons);
 var
-  i: integer;
+  i, NFrom: integer;
   bChanged: boolean;
 begin
   bChanged:= false;
-  for i:= FList.Count-1 downto 0 do
+  i:= FList.Count-1;
+  while i>=0 do
     if ItemPtr(i)^.Tag in AReasons then
     begin
-      FList.Delete(i);
+      //find the beginning of the group of adjacent items to delete
+      NFrom:= i;
+      while (NFrom>0) and (ItemPtr(NFrom-1)^.Tag in AReasons) do
+        Dec(NFrom);
+      FList.DeleteRange(NFrom, i);
       bChanged:= true;
-    end;
+      i:= NFrom-1;
+    end
+    else
+      Dec(i);
 
   if bChanged then
   begin
