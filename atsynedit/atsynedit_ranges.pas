@@ -33,6 +33,12 @@ type
     function MessageText: string;
   end;
 
+  TATFoldRangeReason = (
+    FromLexer,
+    FromUser,
+    FromTreeHelper
+    );
+
 type
   { TATFoldRange }
 
@@ -44,9 +50,9 @@ type
     Y2: integer; //ending line, which is fully folded (can't partially fold)
     Folded: boolean;
     Staple: boolean;
-    Tag: byte; //Int64 is too much
+    Tag: TATFoldRangeReason;
     Hint: TATFoldHintLong;
-    procedure Init(AX, AY, AX2, AY2: integer; AStaple: boolean; const AHint: string; ATag: byte);
+    procedure Init(AX, AY, AX2, AY2: integer; AStaple: boolean; const AHint: string; ATag: TATFoldRangeReason);
     function IsSimple: boolean;
     function IsLineInside(ALine: integer): boolean;
     function IsHintSame(const AOtherHint: TATFoldHintTrimmed): boolean;
@@ -100,17 +106,17 @@ type
     function IsRangesTouch(N1, N2: integer): boolean;
     function IsFoldedRangeExists: boolean;
     function Add(AX, AY, AX2, AY2: integer; AWithStaple: boolean; const AHint: string;
-      ATag: byte=0): TATFoldRange;
+      ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
     function AddSorted(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
-      const AHint: string; ATag: byte;
+      const AHint: string; ATag: TATFoldRangeReason;
       out AItemIndex: integer): TATFoldRange;
     function Insert(AIndex: integer; AX, AY, AX2, AY2: integer; AWithStaple: boolean;
-      const AHint: string; ATag: byte=0): TATFoldRange;
+      const AHint: string; ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
     procedure Clear;
     procedure ClearLineIndexer(ALineCount: integer; ASetLenOnly: boolean=false);
     procedure AssignList(AList: TATFoldRangeList);
     procedure Delete(AIndex: integer);
-    procedure DeleteAllByTag(ATag: byte);
+    procedure DeleteAllByTag(ATag: TATFoldRangeReason);
     function ItemPtr(AIndex: integer): PATFoldRange;
     function IsRangeInsideOther(R1, R2: PATFoldRange): boolean;
     function IsRangesSame(R1, R2: PATFoldRange): boolean;
@@ -134,9 +140,6 @@ type
     procedure BackupFoldedStates;
     procedure RestoreFoldedStates;
   end;
-
-const
-  cTagPersistentFoldRange = 255;
 
 implementation
 
@@ -225,7 +228,7 @@ end;
 { TATFoldRange }
 
 procedure TATFoldRange.Init(AX, AY, AX2, AY2: integer; AStaple: boolean;
-  const AHint: string; ATag: byte);
+  const AHint: string; ATag: TATFoldRangeReason);
 begin
   if (AX<=0) then
     raise Exception.Create('Incorrect range with x<=0: '+MessageText);
@@ -355,7 +358,7 @@ end;
 
 function TATFoldRanges.Add(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
   const AHint: string;
-  ATag: byte=0): TATFoldRange;
+  ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
 var
   NIndex: integer;
 begin
@@ -372,7 +375,7 @@ end;
 
 function TATFoldRanges.AddSorted(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
   const AHint: string;
-  ATag: byte;
+  ATag: TATFoldRangeReason;
   out AItemIndex: integer): TATFoldRange;
 var
   Item: PATFoldRange;
@@ -428,7 +431,7 @@ end;
 function TATFoldRanges.Insert(AIndex: integer; AX, AY, AX2, AY2: integer;
   AWithStaple: boolean;
   const AHint: string;
-  ATag: byte=0): TATFoldRange;
+  ATag: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
 begin
   if Count>=MaxCount then exit;
 
@@ -447,7 +450,7 @@ begin
   UpdateLineIndexer;
 end;
 
-procedure TATFoldRanges.DeleteAllByTag(ATag: byte);
+procedure TATFoldRanges.DeleteAllByTag(ATag: TATFoldRangeReason);
 var
   i: integer;
   bChanged: boolean;
@@ -501,7 +504,7 @@ begin
   for i:= 0 to Count-1 do
   begin
     Item:= ItemPtr(i);
-    if Item^.Tag=cTagPersistentFoldRange then
+    if Item^.Tag=TATFoldRangeReason.FromUser then
       FListPersist.Add(Item^);
   end;
 end;

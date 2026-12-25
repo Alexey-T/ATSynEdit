@@ -262,7 +262,7 @@ begin
   //range 'for selection' is added unsorted
   if Fold.FindRangeWithPlusAtLine_ViaIndexer(Y1)>=0 then exit;
 
-  Fold.AddSorted(1, Y1, 1, Y2, false, '', cTagPersistentFoldRange, NRangeIndex);
+  Fold.AddSorted(1, Y1, 1, Y2, false, '', TATFoldRangeReason.FromUser, NRangeIndex);
   DoRangeFold(NRangeIndex);
 
   Fold.ClearLineIndexer(Strings.Count, true);
