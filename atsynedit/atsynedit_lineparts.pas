@@ -221,11 +221,12 @@ var
   end;
   //
 var
-  PartSelBegin, PartSelEnd: TATLinePart;
+  PartSelBegin, PartSelEnd, PartSplit: TATLinePart;
   ColorFontLeft, ColorFontRight: TColor;
   nIndex1, nIndex2,
   nOffset1, nOffset2, nOffsetLimit,
   newLen2, newOffset2: integer;
+  bColorBgNone: boolean;
   i: integer;
 begin
   Result:= false;
@@ -245,7 +246,8 @@ begin
 
   //if ColorBG=clNone, use ColorBG of previous part at that position
   //tested on URLs in JS inside HTML
-  if APart.ColorBG=clNone then
+  bColorBgNone:= APart.ColorBG=clNone;
+  if bColorBgNone then
     APart.ColorBG:= AParts[nIndex1].ColorBG; //clYellow;
 
   if APart.ColorFont<>clNone then
@@ -310,7 +312,30 @@ begin
   begin
     if APart.ColorFont=clNone then //fix CudaText issue #3571, #3574
       APart.ColorFont:= ColorFontLeft;
-    AddPart(APart);
+
+    //APart without own ColorBG must not spread ColorBG of the first covered part to all other covered parts,
+    //so split APart at offsets where ColorBG of covered parts is changed;
+    //CudaText issues #2342, #5022
+    PartSplit:= APart;
+    if bColorBgNone then
+      for i:= nIndex1+1 to nIndex2 do
+      begin
+        if AParts[i].Len=0 then Break;
+        if AParts[i].Offset>=APart.Offset+APart.Len then Break;
+        if AParts[i].ColorBG=PartSplit.ColorBG then Continue;
+
+        PartSplit.Len:= AParts[i].Offset-PartSplit.Offset;
+        PartSplit.BorderRight:= TATLineStyle.None;
+        AddPart(PartSplit);
+
+        PartSplit.Offset:= AParts[i].Offset;
+        PartSplit.ColorBG:= AParts[i].ColorBG;
+        PartSplit.BorderLeft:= TATLineStyle.None;
+        PartSplit.BorderRight:= APart.BorderRight;
+      end;
+
+    PartSplit.Len:= APart.Offset+APart.Len-PartSplit.Offset;
+    AddPart(PartSplit);
   end
   else
   begin
