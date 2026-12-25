@@ -417,20 +417,21 @@ procedure TATSynEdit.DoPartCalc_ApplyAttribsOver(var AParts: TATLineParts;
       (Attr^.PosX-ACharIndex+Attr^.SelX>0);
   end;
   //
-  procedure ApplyAttr(constref Attr: TATMarkerItem);
+  function ApplyAttr(Attr: PATMarkerItem): boolean;
   var
     Part: TATLinePart;
     nOffset, nLen: integer;
   begin
-    if Attr.MicromapMode=TATMarkerMicromapMode.MicromapOnly then exit;
+    Result:= false;
+    if Attr^.MicromapMode=TATMarkerMicromapMode.MicromapOnly then exit;
 
     //must check offset, for part of wrapped line
-    nOffset:= Attr.PosX-ACharIndex;
+    nOffset:= Attr^.PosX-ACharIndex;
     if (nOffset>=AOffsetMax) then exit;
-    if (nOffset+Attr.SelX<=0) then exit;
+    if (nOffset+Attr^.SelX<=0) then exit;
 
     //fix part visible partly, because of horz scroll
-    nLen:= Attr.SelX;
+    nLen:= Attr^.SelX;
     if (nOffset<0) then
     begin
       Inc(nLen, nOffset);
@@ -446,11 +447,12 @@ procedure TATSynEdit.DoPartCalc_ApplyAttribsOver(var AParts: TATLineParts;
       AParts[0].ColorFont:= FColorFont;
     end;
 
-    Part:= Attr.LinePart;
+    Part:= Attr^.LinePart;
     Part.Len:= nLen;
     Part.Offset:= nOffset;
     //note: don't change Part.ColorBG here
     DoPartInsert(AParts, Part, false, AMainText);
+    Result:= true;
   end;
   //
 var
@@ -483,7 +485,7 @@ begin
     Attr:= FAttribs.ItemPtr(iAttr);
     if Attr^.PosY<ALineIndex then Continue;
     if Attr^.PosY>ALineIndex then Break;
-    ApplyAttr(Attr^);
+    if not ApplyAttr(Attr) then Continue;
 
     //link is added after all other attribs with the same position, so it hides shorter attribs
     //at the link begin; apply them again, to show them like in the link middle; CudaText issue #2342
@@ -507,7 +509,7 @@ begin
         Dec(nFrom);
       end;
       for j:= nFrom to iAttr-1 do
-        ApplyAttr(FAttribs.ItemPtr(j)^);
+        ApplyAttr(FAttribs.ItemPtr(j));
     end;
   end;
 end;
