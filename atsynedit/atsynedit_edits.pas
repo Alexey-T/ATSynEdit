@@ -368,6 +368,7 @@ end;
 procedure TATComboEdit.DoComboUpDown(ADown: boolean);
 var
   bPrevRO: boolean;
+  SText: UnicodeString;
 begin
   if FItems.Count=0 then exit;
   if ADown then
@@ -378,9 +379,12 @@ begin
 
   bPrevRO:= ModeReadOnly;
   ModeReadOnly:= false;
-  Text:= Utf8Decode(FItems[FItemIndex]);
-  ModeReadOnly:= bPrevRO;
 
+  SText:= UTF8Decode(FItems[FItemIndex]);
+  DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
+  DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
+
+  ModeReadOnly:= bPrevRO;
   ScrollHorz.SetZero;
 
   DoEventChange(0);
