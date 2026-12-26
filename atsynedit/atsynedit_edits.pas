@@ -312,7 +312,7 @@ begin
 
     SText:= UTF8Decode(FItems[N]);
     DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
-    DoCommand(cCommand_TextDeleteSelection, TATCommandInvoke.Internal);
+    //DoCommand(cCommand_TextDeleteSelection, TATCommandInvoke.Internal);
     DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
 
     DoEventChange(0);
