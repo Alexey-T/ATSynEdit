@@ -343,24 +343,34 @@ end;
 
 procedure TATComboEdit.DoCommand(ACmd: integer;
   AInvoke: TATCommandInvoke; const AText: atString);
+var
+  bHandled: boolean;
 begin
-  inherited;
+  bHandled:= false;
   case ACmd of
     cCommand_MoveSelectionUp,
     cCommand_MoveSelectionDown,
     cCommand_ComboboxRecentsMenu:
       begin
         DoComboMenu;
+        bHandled:= true;
       end;
+
     cCommand_KeyDown,
     cCommand_KeyUp:
       begin
         //make Up-arrow go down in history, like in Sublime Text
         //CudaText issue #4504
         if ModeOneLine then
+        begin
           DoComboUpDown(ACmd=cCommand_KeyUp);
+          bHandled:= true;
+        end;
       end;
   end;
+
+  if not bHandled then
+    inherited;
 end;
 
 procedure TATComboEdit.DoAddLineToHistory(const AStr: atString;
