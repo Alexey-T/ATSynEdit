@@ -309,9 +309,12 @@ begin
     FItemIndex:= N;
     PrevRO:= ModeReadOnly;
     ModeReadOnly:= false;
+
     SText:= UTF8Decode(FItems[N]);
-    Text:= '';
+    DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
+    DoCommand(cCommand_TextDeleteSelection, TATCommandInvoke.Internal);
     DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
+
     DoEventChange(0);
     ModeReadOnly:= PrevRO;
 
