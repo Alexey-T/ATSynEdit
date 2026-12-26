@@ -312,15 +312,13 @@ begin
 
     SText:= UTF8Decode(FItems[N]);
     DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
-    //DoCommand(cCommand_TextDeleteSelection, TATCommandInvoke.Internal);
     DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
+    DoCommand(cCommand_SelectAll, TATCommandInvoke.MenuContext);
 
     DoEventChange(0);
     ModeReadOnly:= bPrevRO;
 
-    //scroll to left, select all
-    DoScrollByDelta(-10000, 0);
-    DoCommand(cCommand_SelectAll, TATCommandInvoke.MenuContext);
+    ScrollHorz.SetZero;
   end;
 end;
 
@@ -383,12 +381,12 @@ begin
   SText:= UTF8Decode(FItems[FItemIndex]);
   DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
   DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
+  DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
 
   ModeReadOnly:= bPrevRO;
   ScrollHorz.SetZero;
 
   DoEventChange(0);
-  DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
 end;
 
 destructor TATComboEdit.Destroy;
