@@ -300,6 +300,7 @@ end;
 procedure TATComboEdit.MenuItemClick(Sender: TObject);
 var
   PrevRO: boolean;
+  SText: UnicodeString;
   N: integer;
 begin
   N:= (Sender as TMenuItem).Tag;
@@ -308,7 +309,9 @@ begin
     FItemIndex:= N;
     PrevRO:= ModeReadOnly;
     ModeReadOnly:= false;
-    Text:= UTF8Decode(FItems[N]);
+    SText:= UTF8Decode(FItems[N]);
+    Text:= '';
+    DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
     DoEventChange(0);
     ModeReadOnly:= PrevRO;
 
