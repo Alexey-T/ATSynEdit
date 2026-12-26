@@ -49,6 +49,7 @@ type
     FMenu: TPopupMenu;
     procedure DoComboMenu;
     procedure DoComboUpDown(ADown: boolean);
+    procedure DoComboItem(AIndex: integer);
     procedure MicromapClick(Sender: TObject; AX, AY: integer);
     procedure MicromapDraw(Sender: TObject; C: TCanvas; const ARect: TRect);
     procedure MenuItemClick(Sender: TObject);
@@ -297,29 +298,35 @@ begin
   FMenu.PopUp(P.X, P.Y);
 end;
 
-procedure TATComboEdit.MenuItemClick(Sender: TObject);
+procedure TATComboEdit.DoComboItem(AIndex: integer);
 var
   bPrevRO: boolean;
   SText: UnicodeString;
-  N: integer;
 begin
-  N:= (Sender as TMenuItem).Tag;
-  if (N>=0) and (N<FItems.Count) then
+  if (AIndex>=0) and (AIndex<FItems.Count) then
   begin
-    FItemIndex:= N;
+    FItemIndex:= AIndex;
+
     bPrevRO:= ModeReadOnly;
     ModeReadOnly:= false;
 
-    SText:= UTF8Decode(FItems[N]);
+    SText:= UTF8Decode(FItems[AIndex]);
     DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
     DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
     DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
 
-    DoEventChange(0);
     ModeReadOnly:= bPrevRO;
-
     ScrollHorz.SetZero;
+    DoEventChange(0);
   end;
+end;
+
+procedure TATComboEdit.MenuItemClick(Sender: TObject);
+var
+  N: integer;
+begin
+  N:= (Sender as TMenuItem).Tag;
+  DoComboItem(N);
 end;
 
 function TATComboEdit.DoMouseWheel(Shift: TShiftState; WheelDelta: integer;
@@ -365,9 +372,7 @@ end;
 
 procedure TATComboEdit.DoComboUpDown(ADown: boolean);
 var
-  SText: UnicodeString;
   NCount, N: integer;
-  bPrevRO: boolean;
 begin
   NCount:= FItems.Count;
   if NCount=0 then exit;
@@ -384,21 +389,8 @@ begin
     Dec(N);
   end;
   if N=FItemIndex then exit;
-  if N<0 then exit;
-  FItemIndex:= N;
 
-  bPrevRO:= ModeReadOnly;
-  ModeReadOnly:= false;
-
-  SText:= UTF8Decode(FItems[FItemIndex]);
-  DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
-  DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
-  DoCommand(cCommand_SelectAll, TATCommandInvoke.Internal);
-
-  ModeReadOnly:= bPrevRO;
-  ScrollHorz.SetZero;
-
-  DoEventChange(0);
+  DoComboItem(N);
 end;
 
 destructor TATComboEdit.Destroy;
