@@ -304,7 +304,7 @@ var
   N: integer;
 begin
   N:= (Sender as TMenuItem).Tag;
-  if N>=0 then
+  if (N>=0) and (N<FItems.Count) then
   begin
     FItemIndex:= N;
     bPrevRO:= ModeReadOnly;
