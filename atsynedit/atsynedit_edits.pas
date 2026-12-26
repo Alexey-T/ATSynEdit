@@ -49,7 +49,7 @@ type
     FMenu: TPopupMenu;
     procedure DoComboMenu;
     procedure DoComboUpDown(ADown: boolean);
-    procedure DoComboItem(AIndex: integer);
+    procedure DoComboSetItem(AIndex: integer);
     procedure MicromapClick(Sender: TObject; AX, AY: integer);
     procedure MicromapDraw(Sender: TObject; C: TCanvas; const ARect: TRect);
     procedure MenuItemClick(Sender: TObject);
@@ -298,7 +298,7 @@ begin
   FMenu.PopUp(P.X, P.Y);
 end;
 
-procedure TATComboEdit.DoComboItem(AIndex: integer);
+procedure TATComboEdit.DoComboSetItem(AIndex: integer);
 var
   bPrevRO: boolean;
   SText: UnicodeString;
@@ -326,7 +326,7 @@ var
   N: integer;
 begin
   N:= (Sender as TMenuItem).Tag;
-  DoComboItem(N);
+  DoComboSetItem(N);
 end;
 
 function TATComboEdit.DoMouseWheel(Shift: TShiftState; WheelDelta: integer;
@@ -390,7 +390,7 @@ begin
   end;
   if N=FItemIndex then exit;
 
-  DoComboItem(N);
+  DoComboSetItem(N);
 end;
 
 destructor TATComboEdit.Destroy;
