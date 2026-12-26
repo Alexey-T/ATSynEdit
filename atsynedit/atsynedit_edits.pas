@@ -366,20 +366,26 @@ end;
 procedure TATComboEdit.DoComboUpDown(ADown: boolean);
 var
   SText: UnicodeString;
-  NNewIndex: integer;
+  NCount, N: integer;
   bPrevRO: boolean;
 begin
-  if FItems.Count=0 then exit;
+  NCount:= FItems.Count;
+  if NCount=0 then exit;
 
-  NNewIndex:= FItemIndex;
+  N:= FItemIndex;
   if ADown then
-    Inc(NNewIndex)
+  begin
+    if N>=NCount-1 then exit;
+    Inc(N);
+  end
   else
-    Dec(NNewIndex);
-  NNewIndex:= Min(FItems.Count-1, NNewIndex);
-  if NNewIndex=FItemIndex then exit;
-  if NNewIndex<0 then exit;
-  FItemIndex:= NNewIndex;
+  begin
+    if N<=0 then exit;
+    Dec(N);
+  end;
+  if N=FItemIndex then exit;
+  if N<0 then exit;
+  FItemIndex:= N;
 
   bPrevRO:= ModeReadOnly;
   ModeReadOnly:= false;
