@@ -299,7 +299,7 @@ end;
 
 procedure TATComboEdit.MenuItemClick(Sender: TObject);
 var
-  PrevRO: boolean;
+  bPrevRO: boolean;
   SText: UnicodeString;
   N: integer;
 begin
@@ -307,7 +307,7 @@ begin
   if N>=0 then
   begin
     FItemIndex:= N;
-    PrevRO:= ModeReadOnly;
+    bPrevRO:= ModeReadOnly;
     ModeReadOnly:= false;
 
     SText:= UTF8Decode(FItems[N]);
@@ -316,7 +316,7 @@ begin
     DoCommand(cCommand_TextInsert, TATCommandInvoke.Internal, SText);
 
     DoEventChange(0);
-    ModeReadOnly:= PrevRO;
+    ModeReadOnly:= bPrevRO;
 
     //scroll to left, select all
     DoScrollByDelta(-10000, 0);
