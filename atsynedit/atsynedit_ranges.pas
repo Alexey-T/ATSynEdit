@@ -316,8 +316,11 @@ var
   i: integer;
 begin
   if not ASetLenOnly then
+  begin
+    //if Random(0)=1 then ; //debug
     for i:= 0 to High(FLineIndexer) do
       FLineIndexer[i].Len:= 0;
+  end;
 
   if Length(FLineIndexer)<>ALineCount then
     SetLength(FLineIndexer, ALineCount);
@@ -472,8 +475,11 @@ begin
     else
       Dec(i);
 
+  {
+  //2026.12: seems not needed
   if bChanged then
     UpdateLineIndexer;
+  }
 end;
 
 procedure TATFoldRanges.BackupPersistentRanges;
