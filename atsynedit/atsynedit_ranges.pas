@@ -445,7 +445,7 @@ begin
   UpdateLineIndexer;
 end;
 
-procedure TATFoldRanges.Delete(AIndex: integer); inline;
+procedure TATFoldRanges.Delete(AIndex: integer);
 begin
   FList.Delete(AIndex);
   UpdateLineIndexer;
@@ -473,9 +473,7 @@ begin
       Dec(i);
 
   if bChanged then
-  begin
     UpdateLineIndexer;
-  end;
 end;
 
 procedure TATFoldRanges.BackupPersistentRanges;
