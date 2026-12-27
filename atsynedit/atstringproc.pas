@@ -1454,9 +1454,9 @@ begin
   iMax:= LenList-LenItem+1; // 'aa,bb'
   if iMax<1 then exit(false);
 
-  i:= 0;
+  i:= 1-LenItem;
   repeat
-    i:= Pos(AItem, AList, i+1);
+    i:= Pos(AItem, AList, i+LenItem);
     if i=0 then exit(false);
     if ((i=1) or (AList[i-1]=',')) and
       ((i>=iMax) or (AList[i+LenItem]=',')) then exit(true);
