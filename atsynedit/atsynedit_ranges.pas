@@ -318,7 +318,7 @@ var
 begin
   if not ASetLenOnly then
   begin
-    Inc(CountOfLineIndexerZeroing);
+    //Inc(CountOfLineIndexerZeroing);
     for i:= 0 to High(FLineIndexer) do
       FLineIndexer[i].Len:= 0;
   end;
