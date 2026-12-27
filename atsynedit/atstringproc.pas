@@ -172,6 +172,7 @@ type
   TATSetOfByte = set of byte;
 
 function SUnescapePercentEncodedString(const S: string; const AEncodableChars: TATSetOfByte): string;
+function IsStringInCommaSeparatedList(const AItem, AList: string): boolean;
 
 implementation
 
@@ -1440,5 +1441,26 @@ begin
   SetLength(Result, j - 1);
 end;
 
+function IsStringInCommaSeparatedList(const AItem, AList: string): boolean;
+var
+  LenItem, LenList, iMax, i: SizeInt;
+begin
+  LenItem:= Length(AItem);
+  LenList:= Length(AList);
+
+  if LenItem=0 then exit(true);
+  if LenList=0 then exit(false);
+
+  iMax:= LenList-LenItem+1; // 'aa,bb'
+  if iMax<1 then exit(false);
+
+  i:= 0;
+  repeat
+    i:= Pos(AItem, AList, i+1);
+    if i=0 then exit(false);
+    if ((i=1) or (AList[i-1]=',')) and
+      ((i>=iMax) or (AList[i+LenItem]=',')) then exit(true);
+  until false;
+end;
 
 end.
