@@ -314,13 +314,26 @@ end;
 
 procedure TATFoldRanges.ClearLineIndexer(ALineCount: integer; ASetLenOnly: boolean=false);
 var
+  IndexItem: PATFoldIndexItem;
   i: integer;
 begin
   if not ASetLenOnly then
   begin
-    //Inc(CountOfLineIndexerZeroing);
-    for i:= 0 to High(FLineIndexer) do
-      FLineIndexer[i].Len:= 0;
+    {$push}
+    {$R-} {$Q-} Inc(CountOfLineIndexerZeroing);
+    {$pop}
+
+    i:= Length(FLineIndexer);
+    if i>0 then
+    begin
+      IndexItem:= @FLineIndexer[0];
+      while i>0 do
+      begin
+        IndexItem^.Len:= 0;
+        Inc(IndexItem);
+        Dec(i);
+      end;
+    end;
   end;
 
   if Length(FLineIndexer)<>ALineCount then
