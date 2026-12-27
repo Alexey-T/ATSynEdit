@@ -99,6 +99,7 @@ type
     procedure AddToLineIndexer(ALine1, ALine2, AIndex: integer);
     procedure AdjustLineIndexerForInsertion(ARangeIndex: integer);
   public
+    CountOfLineIndexerZeroing: integer;
     constructor Create; virtual;
     destructor Destroy; override;
     function Count: integer; inline;
@@ -317,7 +318,7 @@ var
 begin
   if not ASetLenOnly then
   begin
-    //if Random(0)=1 then ; //debug
+    Inc(CountOfLineIndexerZeroing);
     for i:= 0 to High(FLineIndexer) do
       FLineIndexer[i].Len:= 0;
   end;
