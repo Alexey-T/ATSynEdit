@@ -108,12 +108,12 @@ type
     function IsRangesTouch(N1, N2: integer): boolean;
     function IsFoldedRangeExists: boolean;
     function Add(AX, AY, AX2, AY2: integer; AWithStaple: boolean; const AHint: string;
-      AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+      AReason: TATFoldRangeReason): TATFoldRange;
     function AddSorted(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
       const AHint: string; AReason: TATFoldRangeReason;
       out AItemIndex: integer): TATFoldRange;
     function Insert(AIndex: integer; AX, AY, AX2, AY2: integer; AWithStaple: boolean;
-      const AHint: string; AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+      const AHint: string; AReason: TATFoldRangeReason): TATFoldRange;
     procedure Clear;
     procedure ClearLineIndexer(ALineCount: integer; ASetLenOnly: boolean=false);
     procedure AssignList(AList: TATFoldRangeList);
@@ -376,7 +376,7 @@ end;
 
 function TATFoldRanges.Add(AX, AY, AX2, AY2: integer; AWithStaple: boolean;
   const AHint: string;
-  AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+  AReason: TATFoldRangeReason): TATFoldRange;
 var
   NIndex: integer;
 begin
@@ -449,7 +449,7 @@ end;
 function TATFoldRanges.Insert(AIndex: integer; AX, AY, AX2, AY2: integer;
   AWithStaple: boolean;
   const AHint: string;
-  AReason: TATFoldRangeReason=TATFoldRangeReason.FromLexer): TATFoldRange;
+  AReason: TATFoldRangeReason): TATFoldRange;
 begin
   if Count>=MaxCount then exit;
 
